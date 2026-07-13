@@ -76,16 +76,27 @@ internal fun musicPreviewPixels(): IntArray = audioWaveformPixels(
 internal fun notificationPixels(count: Int): IntArray =
     digitPixels(count.coerceIn(1, 99), y = 4, patterns = DIGITS)
 
-internal fun chargingPixels(level: Int): IntArray =
-    digitPixels(level.coerceIn(0, 100), y = 4, patterns = DIGITS).apply {
-        val safeLevel = level.coerceIn(0, 100)
-        if (safeLevel > 0) this[CHARGE_BOTTOM_CENTER] = WHITE
-        val litCount = symmetricChargeLedCount(safeLevel)
-        repeat((litCount - 1).coerceAtLeast(0).coerceAtMost(CHARGE_RING_PAIRS.size)) {
-            this[CHARGE_RING_PAIRS[it]] = WHITE
+internal fun chargingPixels(level: Int): IntArray {
+    val safeLevel = level.coerceIn(0, 100)
+    return (if (safeLevel == 100) fullChargeDigits() else digitPixels(safeLevel, y = 4, patterns = DIGITS))
+        .apply {
+            if (safeLevel > 0) this[CHARGE_BOTTOM_CENTER] = WHITE
+            val litCount = symmetricChargeLedCount(safeLevel)
+            repeat((litCount - 1).coerceAtLeast(0).coerceAtMost(CHARGE_RING_PAIRS.size)) {
+                this[CHARGE_RING_PAIRS[it]] = WHITE
+            }
+            if (litCount == CHARGE_LED_COUNT) this[CHARGE_TOP_CENTER] = WHITE
         }
-        if (litCount == CHARGE_LED_COUNT) this[CHARGE_TOP_CENTER] = WHITE
-    }
+}
+
+internal fun puppyPixels(frame: Int): IntArray = PUPPY_FRAMES[frame.coerceIn(PUPPY_FRAMES.indices)]
+
+private fun fullChargeDigits() = IntArray(13 * 13).apply {
+    listOf("..#.###.###..", "..#.#.#.#.#..", "..#.#.#.#.#..", "..#.#.#.#.#..", "..#.###.###..")
+        .forEachIndexed { y, row ->
+            row.forEachIndexed { x, pixel -> if (pixel == '#') this[(y + 4) * 13 + x] = WHITE }
+        }
+}
 
 private fun digitPixels(value: Int, y: Int, patterns: Map<Char, List<String>>): IntArray =
     digitTextPixels(value.toString(), y, patterns)
@@ -132,6 +143,39 @@ private fun symmetricChargeLedCount(level: Int): Int {
 private val MAX_WAVE_HEIGHT = intArrayOf(2, 4, 5, 5, 6, 6, 6, 6, 6, 5, 5, 4, 2)
 private const val WHITE = -0x1
 private const val DIM = -0xb9b9ba
+private const val PUPPY_DIM = 0xffb4b4b4.toInt()
+private const val PUPPY_LOW = 0xff787878.toInt()
+private val PUPPY_FRAMES = arrayOf(
+    sparsePixels(
+        intArrayOf(54, 55, 61, 62, 66, 68, 69, 73, 75, 76, 79, 80, 81, 82, 86, 87, 88, 89, 93, 94, 100, 101),
+        dim = intArrayOf(67, 74),
+    ),
+    sparsePixels(intArrayOf(66, 67, 68, 69, 73, 74, 75, 76, 80, 81, 87, 88)),
+    sparsePixels(
+        intArrayOf(79, 80, 81, 82, 86, 87, 88, 89),
+        low = intArrayOf(66, 69, 73, 76),
+    ),
+    sparsePixels(
+        intArrayOf(54, 55, 66, 68, 69, 79, 80, 81, 82, 86, 87, 88, 89, 93, 94),
+        dim = intArrayOf(67),
+        low = intArrayOf(73, 76),
+    ),
+    sparsePixels(
+        intArrayOf(54, 55, 61, 62, 66, 68, 69, 73, 75, 76, 79, 80, 81, 82, 86, 87, 88, 89, 93, 94, 100, 101),
+        dim = intArrayOf(67, 74),
+    ),
+)
+
+private fun sparsePixels(
+    on: IntArray,
+    dim: IntArray = intArrayOf(),
+    low: IntArray = intArrayOf(),
+) = IntArray(13 * 13).apply {
+    on.forEach { this[it] = WHITE }
+    dim.forEach { this[it] = PUPPY_DIM }
+    low.forEach { this[it] = PUPPY_LOW }
+}
+
 private val DIGITS = mapOf(
     '0' to listOf("111", "101", "101", "101", "111"),
     '1' to listOf("010", "110", "010", "010", "111"),

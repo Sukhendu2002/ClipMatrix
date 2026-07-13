@@ -19,6 +19,7 @@ import android.os.Messenger
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.util.Log
+import com.nothing.ketchum.Common
 import com.nothing.ketchum.Glyph
 import com.nothing.ketchum.GlyphMatrixFrame
 import com.nothing.ketchum.GlyphMatrixManager
@@ -28,6 +29,7 @@ import com.sukhendu.clipmatrix.media.MusicState
 import com.sukhendu.clipmatrix.media.NotificationState
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import kotlin.random.Random
 
 class ClipMatrixToyService : Service() {
     private var manager: GlyphMatrixManager? = null
@@ -43,6 +45,34 @@ class ClipMatrixToyService : Service() {
     private var lastWaveformRender = 0L
     private var notificationUntil = 0L
     private var displayNotificationCount = 0
+    private var puppyFrame = -1
+
+    private val puppyArrival = Runnable {
+        if (selectedFace() != FaceState.CLOCK) {
+            schedulePuppy()
+        } else {
+            puppyFrame = 0
+            render()
+            serviceHandler.postDelayed(advancePuppy, PUPPY_LOOK_DURATION)
+        }
+    }
+    private val advancePuppy = object : Runnable {
+        override fun run() {
+            if (puppyFrame < 0) return
+            if (puppyFrame == PUPPY_LAST_FRAME) {
+                puppyFrame = -1
+                render()
+                schedulePuppy()
+            } else {
+                puppyFrame++
+                render()
+                serviceHandler.postDelayed(
+                    this,
+                    if (puppyFrame == PUPPY_LAST_FRAME) PUPPY_LOOK_DURATION else PUPPY_FRAME_DURATION,
+                )
+            }
+        }
+    }
 
     private val musicChanged: () -> Unit = {
         serviceHandler.post { updateMusicLoop() }
@@ -56,6 +86,9 @@ class ClipMatrixToyService : Service() {
                 milestoneUntil = 0
                 activeMilestone = 0
                 serviceHandler.removeCallbacks(returnToClock)
+            }
+            if (!ClipMatrixPreferences.puppyEnabled(this@ClipMatrixToyService) || puppyFrame < 0) {
+                schedulePuppy()
             }
             updateMusicLoop()
         }
@@ -155,6 +188,11 @@ class ClipMatrixToyService : Service() {
     private val messenger = Messenger(serviceHandler)
 
     override fun onBind(intent: Intent): IBinder {
+        if (!Common.is25111p()) {
+            Log.w(TAG, "unsupported device")
+            stopSelf()
+            return messenger.binder
+        }
         MusicState.onChange = musicChanged
         NotificationState.onChange = notificationChanged
         ClipMatrixPreferences.addListener(settingsChanged)
@@ -174,11 +212,15 @@ class ClipMatrixToyService : Service() {
                 override fun onServiceConnected(componentName: ComponentName) {
                     registered = matrixManager.register(Glyph.DEVICE_25111p)
                     Log.d(TAG, "sdk connected; registered=$registered")
+                    schedulePuppy()
                     updateMusicLoop()
                 }
 
                 override fun onServiceDisconnected(componentName: ComponentName) {
                     registered = false
+                    puppyFrame = -1
+                    serviceHandler.removeCallbacks(puppyArrival)
+                    serviceHandler.removeCallbacks(advancePuppy)
                     Log.d(TAG, "sdk disconnected")
                 }
             })
@@ -201,7 +243,10 @@ class ClipMatrixToyService : Service() {
         if (!registered) return
 
         val face = selectedFace()
-        val frame = when (face) {
+        val puppyVisible = face == FaceState.CLOCK && puppyFrame >= 0
+        val frame = if (puppyVisible) {
+            pixelFrame(puppyPixels(puppyFrame), brightness = PUPPY_BRIGHTNESS)
+        } else when (face) {
             FaceState.CLOCK -> clockFrame()
             FaceState.CHARGING -> pixelFrame(
                 chargingPixels(activeMilestone),
@@ -218,7 +263,9 @@ class ClipMatrixToyService : Service() {
         }
 
         runCatching { matrixManager.setMatrixFrame(frame) }
-            .onSuccess { if (face != FaceState.MUSIC) Log.d(TAG, "rendered=$face") }
+            .onSuccess {
+                if (face != FaceState.MUSIC) Log.d(TAG, "rendered=${if (puppyVisible) "PUPPY" else face}")
+            }
             .onFailure { Log.e(TAG, "render failed", it) }
     }
 
@@ -266,6 +313,17 @@ class ClipMatrixToyService : Service() {
     private fun chargingOutranksNotifications(): Boolean {
         val priority = ClipMatrixPreferences.priority(this)
         return priority.indexOf(FaceState.CHARGING) < priority.indexOf(FaceState.NOTIFICATION)
+    }
+
+    private fun schedulePuppy() {
+        serviceHandler.removeCallbacks(puppyArrival)
+        if (!ClipMatrixPreferences.puppyEnabled(this)) {
+            serviceHandler.removeCallbacks(advancePuppy)
+            puppyFrame = -1
+            return
+        }
+        val minimum = ClipMatrixPreferences.puppyIntervalMinutes(this).coerceIn(15, 60) * 60_000L
+        serviceHandler.postDelayed(puppyArrival, Random.nextLong(minimum, minimum * 3 + 1))
     }
 
     private fun updateMusicLoop() {
@@ -342,6 +400,9 @@ class ClipMatrixToyService : Service() {
         stopAudioCapture()
         serviceHandler.removeCallbacks(returnFromNotification)
         serviceHandler.removeCallbacks(returnToClock)
+        serviceHandler.removeCallbacks(puppyArrival)
+        serviceHandler.removeCallbacks(advancePuppy)
+        puppyFrame = -1
         if (receiverRegistered) {
             unregisterReceiver(batteryReceiver)
             receiverRegistered = false
@@ -359,5 +420,9 @@ class ClipMatrixToyService : Service() {
         val HOUR_24: DateTimeFormatter = DateTimeFormatter.ofPattern("HH")
         val HOUR_12: DateTimeFormatter = DateTimeFormatter.ofPattern("hh")
         val MINUTE: DateTimeFormatter = DateTimeFormatter.ofPattern("mm")
+        const val PUPPY_BRIGHTNESS = 180
+        const val PUPPY_FRAME_DURATION = 140L
+        const val PUPPY_LOOK_DURATION = 1_800L
+        const val PUPPY_LAST_FRAME = 4
     }
 }

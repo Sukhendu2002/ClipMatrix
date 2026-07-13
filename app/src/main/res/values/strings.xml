@@ -1,10 +1,10 @@
 <resources>
     <string name="app_name">ClipMatrix</string>
     <string name="clipmatrix_toy_name">ClipMatrix</string>
-    <string name="clipmatrix_toy_summary">Clock, charging status, and full-charge alert in one Glyph Toy.</string>
+    <string name="clipmatrix_toy_summary">Clock, charging, alerts, music, and a surprise puppy in one Glyph Toy.</string>
     <string name="device_badge">PHONE (4A) PRO</string>
     <string name="hero_title">Your Glyph. Your rules.</string>
-    <string name="hero_detail">Clock, charging, alerts, and live music—shaped around what matters to you.</string>
+    <string name="hero_detail">Clock, charging, alerts, live music, and a puppy that occasionally peeks through.</string>
     <string name="face_previews">HARDWARE PREVIEWS</string>
     <string name="face_preview_hint">Tap any face to tune its behavior.</string>
     <string name="face_preview_description">%1$s face preview: %2$s</string>
@@ -15,6 +15,7 @@
     <string name="charge_face">CHARGING</string>
     <string name="music_face">MUSIC</string>
     <string name="notification_face">NOTIFICATIONS</string>
+    <string name="puppy_face">PUPPY</string>
     <string name="music_access_name">ClipMatrix music and notification access</string>
     <string name="enable_music_access">ENABLE REAL AUDIO</string>
     <string name="music_access_hint">Allows low-quality waveform analysis only. ClipMatrix does not store audio.</string>
@@ -34,6 +35,12 @@
     <string name="clock_system">System</string>
     <string name="clock_12_hour">12 hour</string>
     <string name="clock_24_hour">24 hour</string>
+    <string name="puppy_settings">Puppy</string>
+    <string name="puppy_enabled">Surprise puppy</string>
+    <string name="puppy_enabled_detail">Let the puppy occasionally look around, blink, and wink while the clock is idle</string>
+    <string name="appearance_window">Appearance window</string>
+    <string name="minutes_range">%1$d–%2$d min</string>
+    <string name="off">OFF</string>
     <string name="charging_settings">Charging</string>
     <string name="charging_alerts">Charging alerts</string>
     <string name="charging_alerts_detail">Show the progress ring at selected milestones</string>
@@ -64,4 +71,6 @@
     <string name="activation_hint">Opens Nothing Settings. Select ClipMatrix as your Always-on Glyph Toy.</string>
     <string name="activation_error_title">Nothing Glyph settings unavailable</string>
     <string name="activation_error_body">ClipMatrix requires a Phone (4a) Pro with a supported Nothing OS build.</string>
+    <string name="unsupported_title">Not supported on this phone</string>
+    <string name="unsupported_detail">ClipMatrix is built exclusively for Nothing Phone (4a) Pro and its 13 × 13 Glyph Matrix.</string>
 </resources>

@@ -57,6 +57,10 @@ internal fun CustomizationScreen(onBack: () -> Unit) {
     var musicApps by remember { mutableStateOf(ClipMatrixPreferences.musicApps(context)) }
     var musicFps by remember { mutableIntStateOf(ClipMatrixPreferences.musicFps(context)) }
     var musicBrightness by remember { mutableIntStateOf(ClipMatrixPreferences.musicBrightness(context)) }
+    var puppyEnabled by remember { mutableStateOf(ClipMatrixPreferences.puppyEnabled(context)) }
+    var puppyInterval by remember {
+        mutableIntStateOf(ClipMatrixPreferences.puppyIntervalMinutes(context))
+    }
     var priority by remember { mutableStateOf(ClipMatrixPreferences.priority(context)) }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
@@ -91,6 +95,35 @@ internal fun CustomizationScreen(onBack: () -> Unit) {
                     stringResource(R.string.customize_detail),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            item {
+                SettingsCard(stringResource(R.string.puppy_settings)) {
+                    ToggleSetting(
+                        title = stringResource(R.string.puppy_enabled),
+                        detail = stringResource(R.string.puppy_enabled_detail),
+                        checked = puppyEnabled,
+                        onCheckedChange = {
+                            puppyEnabled = it
+                            ClipMatrixPreferences.setPuppyEnabled(context, it)
+                        },
+                    )
+                    SliderSetting(
+                        title = stringResource(R.string.appearance_window),
+                        valueLabel = stringResource(
+                            R.string.minutes_range,
+                            puppyInterval,
+                            puppyInterval * 3,
+                        ),
+                        value = puppyInterval.toFloat(),
+                        range = 15f..60f,
+                        enabled = puppyEnabled,
+                        steps = 8,
+                        onValueChange = { puppyInterval = (it / 5).roundToInt() * 5 },
+                        onValueChangeFinished = {
+                            ClipMatrixPreferences.setPuppyIntervalMinutes(context, puppyInterval)
+                        },
+                    )
+                }
             }
             item {
                 SettingsCard(stringResource(R.string.clock_settings)) {
@@ -367,6 +400,7 @@ private fun SliderSetting(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     steps: Int,
+    enabled: Boolean = true,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
 ) {
@@ -380,6 +414,7 @@ private fun SliderSetting(
             onValueChange = onValueChange,
             valueRange = range,
             steps = steps,
+            enabled = enabled,
             onValueChangeFinished = onValueChangeFinished,
         )
     }

@@ -1,5 +1,6 @@
 package com.sukhendu.clipmatrix.glyph
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -110,5 +111,20 @@ class FaceStateTest {
         assertEquals(0, full[145])
         assertEquals(0, full[153])
         assertNotEquals(0, full[6])
+        assertEquals(0, full[4 * 13 + 1])
+        assertEquals(0, full[4 * 13 + 3])
+        assertEquals(0, full[4 * 13 + 7])
+        assertEquals(0, full[4 * 13 + 11])
+    }
+
+    @Test
+    fun puppyLooksBlinksWinksAndLooksAgain() {
+        val open = puppyPixels(0)
+        val blink = puppyPixels(2)
+        val wink = puppyPixels(3)
+        assertEquals(24, open.count { it != 0 })
+        assert(blink.count { it != 0 } < open.count { it != 0 })
+        assertNotEquals(blink.toList(), wink.toList())
+        assertArrayEquals(open, puppyPixels(4))
     }
 }

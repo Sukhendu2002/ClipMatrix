@@ -17,6 +17,8 @@ internal object ClipMatrixPreferences {
     private const val MUSIC_APPS = "music_apps"
     private const val MUSIC_FPS = "music_fps"
     private const val MUSIC_BRIGHTNESS = "music_brightness"
+    private const val PUPPY_ENABLED = "puppy_enabled"
+    private const val PUPPY_INTERVAL = "puppy_interval_minutes"
     private const val CLOCK_FORMAT = "clock_format"
     private const val PRIORITY = "priority"
 
@@ -72,6 +74,12 @@ internal object ClipMatrixPreferences {
 
     fun musicBrightness(context: Context) = prefs(context).getInt(MUSIC_BRIGHTNESS, 170)
     fun setMusicBrightness(context: Context, value: Int) = set(context, MUSIC_BRIGHTNESS, value)
+
+    fun puppyEnabled(context: Context) = prefs(context).getBoolean(PUPPY_ENABLED, true)
+    fun setPuppyEnabled(context: Context, value: Boolean) = set(context, PUPPY_ENABLED, value)
+
+    fun puppyIntervalMinutes(context: Context) = prefs(context).getInt(PUPPY_INTERVAL, 15).coerceIn(15, 60)
+    fun setPuppyIntervalMinutes(context: Context, value: Int) = set(context, PUPPY_INTERVAL, value)
 
     fun clockFormat(context: Context): ClockFormat = runCatching {
         ClockFormat.valueOf(prefs(context).getString(CLOCK_FORMAT, null) ?: ClockFormat.SYSTEM.name)

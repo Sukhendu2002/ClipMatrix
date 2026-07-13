@@ -53,12 +53,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.nothing.ketchum.Common
 import com.sukhendu.clipmatrix.glyph.ClipMatrixPreferences
 import com.sukhendu.clipmatrix.glyph.ClockFormat
 import com.sukhendu.clipmatrix.glyph.chargingPixels
 import com.sukhendu.clipmatrix.glyph.clockPreviewPixels
 import com.sukhendu.clipmatrix.glyph.musicPreviewPixels
 import com.sukhendu.clipmatrix.glyph.notificationPixels
+import com.sukhendu.clipmatrix.glyph.puppyPixels
 import com.sukhendu.clipmatrix.media.NotificationPreferences
 import com.sukhendu.clipmatrix.ui.theme.ClipMatrixTheme
 import java.time.LocalTime
@@ -69,10 +71,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             ClipMatrixTheme {
-                ClipMatrixScreen(
-                    onActivate = ::openToyManager,
-                    onEnableMusic = ::openMusicAccess,
-                )
+                if (Common.is25111p()) {
+                    ClipMatrixScreen(
+                        onActivate = ::openToyManager,
+                        onEnableMusic = ::openMusicAccess,
+                    )
+                } else {
+                    UnsupportedDeviceScreen()
+                }
             }
         }
     }
@@ -189,17 +195,22 @@ private fun ClipMatrixScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                val puppyInterval = ClipMatrixPreferences.puppyIntervalMinutes(context)
                 GlyphFaceCard(
-                    title = stringResource(R.string.clock_face),
-                    value = clockValue,
-                    pixels = clockPreviewPixels(previewHour, now.minute),
+                    title = stringResource(R.string.puppy_face),
+                    value = if (ClipMatrixPreferences.puppyEnabled(context)) {
+                        stringResource(R.string.minutes_range, puppyInterval, puppyInterval * 3)
+                    } else {
+                        stringResource(R.string.off)
+                    },
+                    pixels = puppyPixels(0),
                     onClick = { showCustomization = true },
                     modifier = Modifier.weight(1f),
                 )
                 GlyphFaceCard(
-                    title = stringResource(R.string.preview_charge),
-                    value = stringResource(R.string.percent_value, 80),
-                    pixels = chargingPixels(80),
+                    title = stringResource(R.string.clock_face),
+                    value = clockValue,
+                    pixels = clockPreviewPixels(previewHour, now.minute),
                     onClick = { showCustomization = true },
                     modifier = Modifier.weight(1f),
                 )
@@ -210,12 +221,25 @@ private fun ClipMatrixScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 GlyphFaceCard(
+                    title = stringResource(R.string.preview_charge),
+                    value = stringResource(R.string.percent_value, 80),
+                    pixels = chargingPixels(80),
+                    onClick = { showCustomization = true },
+                    modifier = Modifier.weight(1f),
+                )
+                GlyphFaceCard(
                     title = stringResource(R.string.preview_alerts),
                     value = 3.toString(),
                     pixels = notificationPixels(3),
                     onClick = { showCustomization = true },
                     modifier = Modifier.weight(1f),
                 )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 GlyphFaceCard(
                     title = stringResource(R.string.music_face),
                     value = stringResource(
@@ -226,6 +250,7 @@ private fun ClipMatrixScreen(
                     onClick = { showCustomization = true },
                     modifier = Modifier.weight(1f),
                 )
+                Spacer(Modifier.weight(1f))
             }
 
             Spacer(Modifier.height(16.dp))
@@ -357,6 +382,32 @@ private fun ClipMatrixScreen(
     }
 }
 
+@Composable
+private fun UnsupportedDeviceScreen() {
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(insets)
+                .padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.unsupported_title),
+                style = MaterialTheme.typography.headlineLarge,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.unsupported_detail),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+    }
+}
 
 @Preview(showBackground = true, backgroundColor = 0xFF000000)
 @Composable
