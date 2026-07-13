@@ -195,11 +195,12 @@ private fun ClipMatrixScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val puppyInterval = ClipMatrixPreferences.puppyIntervalMinutes(context)
+                val puppyMinInterval = ClipMatrixPreferences.puppyMinIntervalMinutes(context)
+                val puppyMaxInterval = ClipMatrixPreferences.puppyMaxIntervalMinutes(context)
                 GlyphFaceCard(
                     title = stringResource(R.string.puppy_face),
                     value = if (ClipMatrixPreferences.puppyEnabled(context)) {
-                        stringResource(R.string.minutes_range, puppyInterval, puppyInterval * 3)
+                        stringResource(R.string.minutes_range, puppyMinInterval, puppyMaxInterval)
                     } else {
                         stringResource(R.string.off)
                     },

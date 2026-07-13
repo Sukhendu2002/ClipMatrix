@@ -28,6 +28,7 @@ class MediaListenerService : NotificationListenerService() {
     private val sessionManager by lazy { getSystemService(MediaSessionManager::class.java) }
     private var controllers = emptyList<MediaController>()
     private val eligibleNotifications = mutableMapOf<String, Long>()
+    private val activeCalls = mutableSetOf<String>()
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: android.media.session.PlaybackState?) = updatePlayback()
@@ -50,25 +51,35 @@ class MediaListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(notification: StatusBarNotification) {
+        val callChanged = if (notification.notification.category == Notification.CATEGORY_CALL) {
+            activeCalls.add(notification.key)
+        } else {
+            activeCalls.remove(notification.key)
+        }
         if (!isEligible(notification)) {
-            if (eligibleNotifications.remove(notification.key) != null) publishNotifications()
+            val removed = eligibleNotifications.remove(notification.key) != null
+            if (removed || callChanged) publishNotifications(interrupt = callChanged)
             return
         }
         val previousPostTime = eligibleNotifications.put(notification.key, notification.postTime)
         NotificationState.update(
             eligibleNotifications.size,
-            interrupt = previousPostTime != notification.postTime,
+            interrupt = previousPostTime != notification.postTime || callChanged,
+            urgent = activeCalls.isNotEmpty(),
         )
     }
 
     override fun onNotificationRemoved(notification: StatusBarNotification) {
-        if (eligibleNotifications.remove(notification.key) != null) publishNotifications()
+        val changed = eligibleNotifications.remove(notification.key) != null
+        val callChanged = activeCalls.remove(notification.key)
+        if (changed || callChanged) publishNotifications()
     }
 
     override fun onListenerDisconnected() {
         NotificationState.onSettingsChanged = null
         ClipMatrixPreferences.removeListener(preferencesChanged)
         eligibleNotifications.clear()
+        activeCalls.clear()
         NotificationState.update(0, interrupt = false)
         sessionManager.removeOnActiveSessionsChangedListener(sessionsChanged)
         updateControllers(emptyList())
@@ -79,6 +90,7 @@ class MediaListenerService : NotificationListenerService() {
         NotificationState.onSettingsChanged = null
         ClipMatrixPreferences.removeListener(preferencesChanged)
         eligibleNotifications.clear()
+        activeCalls.clear()
         NotificationState.update(0, interrupt = false)
         sessionManager.removeOnActiveSessionsChangedListener(sessionsChanged)
         updateControllers(emptyList())
@@ -91,15 +103,23 @@ class MediaListenerService : NotificationListenerService() {
 
     private fun refreshNotifications() {
         eligibleNotifications.clear()
-        runCatching { activeNotifications.orEmpty() }
-            .getOrDefault(emptyArray())
+        activeCalls.clear()
+        val notifications = runCatching { activeNotifications.orEmpty() }.getOrDefault(emptyArray())
+        notifications
+            .filter { it.notification.category == Notification.CATEGORY_CALL }
+            .mapTo(activeCalls, StatusBarNotification::getKey)
+        notifications
             .filterTo(mutableListOf(), ::isEligible)
             .associateTo(eligibleNotifications) { it.key to it.postTime }
         publishNotifications()
     }
 
-    private fun publishNotifications() {
-        NotificationState.update(eligibleNotifications.size, interrupt = false)
+    private fun publishNotifications(interrupt: Boolean = false) {
+        NotificationState.update(
+            eligibleNotifications.size,
+            interrupt = interrupt,
+            urgent = activeCalls.isNotEmpty(),
+        )
     }
 
     private fun isEligible(statusBarNotification: StatusBarNotification): Boolean {

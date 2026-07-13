@@ -89,7 +89,14 @@ internal fun chargingPixels(level: Int): IntArray {
         }
 }
 
-internal fun puppyPixels(frame: Int): IntArray = PUPPY_FRAMES[frame.coerceIn(PUPPY_FRAMES.indices)]
+internal enum class PuppyMood { PLAYFUL, CONCERNED, ANGRY }
+
+internal fun puppyPixels(frame: Int): IntArray = puppyPixels(PuppyMood.PLAYFUL, frame)
+
+internal fun puppyPixels(mood: PuppyMood, frame: Int): IntArray =
+    PUPPY_ANIMATIONS.getValue(mood).let { it[frame.coerceIn(it.indices)] }
+
+internal fun puppyFrameCount(mood: PuppyMood) = PUPPY_ANIMATIONS.getValue(mood).size
 
 private fun fullChargeDigits() = IntArray(13 * 13).apply {
     listOf("..#.###.###..", "..#.#.#.#.#..", "..#.#.#.#.#..", "..#.#.#.#.#..", "..#.###.###..")
@@ -175,6 +182,101 @@ private fun sparsePixels(
     dim.forEach { this[it] = PUPPY_DIM }
     low.forEach { this[it] = PUPPY_LOW }
 }
+
+private fun artPixels(y: Int, vararg rows: String) = IntArray(13 * 13).apply {
+    rows.forEachIndexed { rowIndex, row ->
+        require(row.length == 13)
+        row.forEachIndexed { x, pixel ->
+            this[(y + rowIndex) * 13 + x] = when (pixel) {
+                '#' -> WHITE
+                'd' -> PUPPY_DIM
+                'l' -> PUPPY_LOW
+                else -> 0
+            }
+        }
+    }
+}
+
+private val PUPPY_LOOK_LEFT = sparsePixels(
+    intArrayOf(54, 55, 61, 62, 67, 68, 69, 74, 75, 76, 79, 80, 81, 82, 86, 87, 88, 89, 93, 94, 100, 101),
+    dim = intArrayOf(66, 73),
+)
+private val PUPPY_LOOK_RIGHT = sparsePixels(
+    intArrayOf(54, 55, 61, 62, 66, 67, 68, 73, 74, 75, 79, 80, 81, 82, 86, 87, 88, 89, 93, 94, 100, 101),
+    dim = intArrayOf(69, 76),
+)
+private val PUPPY_CONCERNED = artPixels(
+    3,
+    "...##...##...",
+    "..#.......#..",
+    ".#.........#.",
+    "..###...###..",
+    ".##d#...#d##.",
+    "..###...###..",
+)
+private val PUPPY_CONCERNED_BLINK = artPixels(
+    3,
+    "...##...##...",
+    "..#.......#..",
+    ".#.........#.",
+    ".............",
+    ".####...####.",
+    ".............",
+)
+private val PUPPY_ANGRY = artPixels(
+    3,
+    ".##.......##.",
+    "...#.....#...",
+    "....#...#....",
+    "..###...###..",
+    ".##d#...#d##.",
+    "..###...###..",
+)
+private val PUPPY_ANGRY_NARROW = artPixels(
+    3,
+    ".##.......##.",
+    "...#.....#...",
+    "....#...#....",
+    ".............",
+    ".####...####.",
+    ".............",
+)
+private val PUPPY_ANGRY_DIM = artPixels(
+    3,
+    ".##.......##.",
+    "...#.....#...",
+    "....#...#....",
+    "..lll...lll..",
+    ".llll...llll.",
+    "..lll...lll..",
+)
+private val PUPPY_ANIMATIONS = mapOf(
+    PuppyMood.PLAYFUL to arrayOf(
+        PUPPY_FRAMES[0],
+        PUPPY_FRAMES[1],
+        PUPPY_FRAMES[2],
+        PUPPY_FRAMES[1],
+        PUPPY_FRAMES[0],
+        PUPPY_LOOK_LEFT,
+        PUPPY_LOOK_RIGHT,
+        PUPPY_FRAMES[3],
+        PUPPY_FRAMES[0],
+    ),
+    PuppyMood.CONCERNED to arrayOf(
+        PUPPY_CONCERNED,
+        PUPPY_CONCERNED_BLINK,
+        PUPPY_CONCERNED,
+        PUPPY_LOOK_LEFT,
+        PUPPY_CONCERNED,
+    ),
+    PuppyMood.ANGRY to arrayOf(
+        PUPPY_ANGRY,
+        PUPPY_ANGRY_NARROW,
+        PUPPY_ANGRY,
+        PUPPY_ANGRY_DIM,
+        PUPPY_ANGRY,
+    ),
+)
 
 private val DIGITS = mapOf(
     '0' to listOf("111", "101", "101", "101", "111"),

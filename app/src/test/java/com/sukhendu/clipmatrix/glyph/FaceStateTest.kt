@@ -126,5 +126,10 @@ class FaceStateTest {
         assert(blink.count { it != 0 } < open.count { it != 0 })
         assertNotEquals(blink.toList(), wink.toList())
         assertArrayEquals(open, puppyPixels(4))
+        assert(puppyFrameCount(PuppyMood.PLAYFUL) >= 8)
+        assertNotEquals(
+            puppyPixels(PuppyMood.CONCERNED, 0).toList(),
+            puppyPixels(PuppyMood.ANGRY, 0).toList(),
+        )
     }
 }

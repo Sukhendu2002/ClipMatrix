@@ -19,6 +19,10 @@ internal object ClipMatrixPreferences {
     private const val MUSIC_BRIGHTNESS = "music_brightness"
     private const val PUPPY_ENABLED = "puppy_enabled"
     private const val PUPPY_INTERVAL = "puppy_interval_minutes"
+    private const val PUPPY_MIN_INTERVAL = "puppy_min_interval_minutes"
+    private const val PUPPY_MAX_INTERVAL = "puppy_max_interval_minutes"
+    private const val PUPPY_STAY_DURATION = "puppy_stay_duration_seconds"
+    private const val PUPPY_BRIGHTNESS = "puppy_brightness"
     private const val CLOCK_FORMAT = "clock_format"
     private const val PRIORITY = "priority"
 
@@ -78,8 +82,30 @@ internal object ClipMatrixPreferences {
     fun puppyEnabled(context: Context) = prefs(context).getBoolean(PUPPY_ENABLED, true)
     fun setPuppyEnabled(context: Context, value: Boolean) = set(context, PUPPY_ENABLED, value)
 
-    fun puppyIntervalMinutes(context: Context) = prefs(context).getInt(PUPPY_INTERVAL, 15).coerceIn(15, 60)
-    fun setPuppyIntervalMinutes(context: Context, value: Int) = set(context, PUPPY_INTERVAL, value)
+    fun puppyMinIntervalMinutes(context: Context) = prefs(context)
+        .let { it.getInt(PUPPY_MIN_INTERVAL, it.getInt(PUPPY_INTERVAL, 15)) }
+        .coerceIn(5, 120)
+
+    fun setPuppyMinIntervalMinutes(context: Context, value: Int) =
+        set(context, PUPPY_MIN_INTERVAL, value)
+
+    fun puppyMaxIntervalMinutes(context: Context): Int {
+        val minimum = puppyMinIntervalMinutes(context)
+        return prefs(context).getInt(PUPPY_MAX_INTERVAL, (minimum * 3).coerceAtMost(180))
+            .coerceIn(minimum, 180)
+    }
+
+    fun setPuppyMaxIntervalMinutes(context: Context, value: Int) =
+        set(context, PUPPY_MAX_INTERVAL, value)
+
+    fun puppyStayDurationSeconds(context: Context) =
+        prefs(context).getInt(PUPPY_STAY_DURATION, 2).coerceIn(1, 5)
+
+    fun setPuppyStayDurationSeconds(context: Context, value: Int) =
+        set(context, PUPPY_STAY_DURATION, value)
+
+    fun puppyBrightness(context: Context) = prefs(context).getInt(PUPPY_BRIGHTNESS, 180).coerceIn(25, 255)
+    fun setPuppyBrightness(context: Context, value: Int) = set(context, PUPPY_BRIGHTNESS, value)
 
     fun clockFormat(context: Context): ClockFormat = runCatching {
         ClockFormat.valueOf(prefs(context).getString(CLOCK_FORMAT, null) ?: ClockFormat.SYSTEM.name)

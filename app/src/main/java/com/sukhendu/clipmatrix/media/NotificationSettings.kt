@@ -34,13 +34,16 @@ internal object NotificationPreferences {
 internal object NotificationState {
     var count = 0
         private set
-    var onChange: ((count: Int, interrupt: Boolean) -> Unit)? = null
+    var urgent = false
+        private set
+    var onChange: ((count: Int, interrupt: Boolean, urgent: Boolean) -> Unit)? = null
     var onSettingsChanged: (() -> Unit)? = null
 
-    fun update(value: Int, interrupt: Boolean) {
-        val changed = count != value
+    fun update(value: Int, interrupt: Boolean, urgent: Boolean = false) {
+        val changed = count != value || this.urgent != urgent
         count = value
-        if (changed || interrupt) onChange?.invoke(value, interrupt)
+        this.urgent = urgent
+        if (changed || interrupt) onChange?.invoke(value, interrupt, urgent)
     }
 
 }

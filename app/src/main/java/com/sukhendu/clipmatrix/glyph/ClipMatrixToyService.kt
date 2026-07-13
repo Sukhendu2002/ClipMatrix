@@ -45,21 +45,19 @@ class ClipMatrixToyService : Service() {
     private var lastWaveformRender = 0L
     private var notificationUntil = 0L
     private var displayNotificationCount = 0
+    private var notificationUrgent = false
+    private var lowBatteryPuppyShown = false
     private var puppyFrame = -1
+    private var puppyMood = PuppyMood.PLAYFUL
 
     private val puppyArrival = Runnable {
-        if (selectedFace() != FaceState.CLOCK) {
-            schedulePuppy()
-        } else {
-            puppyFrame = 0
-            render()
-            serviceHandler.postDelayed(advancePuppy, PUPPY_LOOK_DURATION)
-        }
+        if (!showPuppy()) schedulePuppy()
     }
     private val advancePuppy = object : Runnable {
         override fun run() {
             if (puppyFrame < 0) return
-            if (puppyFrame == PUPPY_LAST_FRAME) {
+            val lastFrame = puppyFrameCount(puppyMood) - 1
+            if (puppyFrame == lastFrame) {
                 puppyFrame = -1
                 render()
                 schedulePuppy()
@@ -68,7 +66,7 @@ class ClipMatrixToyService : Service() {
                 render()
                 serviceHandler.postDelayed(
                     this,
-                    if (puppyFrame == PUPPY_LAST_FRAME) PUPPY_LOOK_DURATION else PUPPY_FRAME_DURATION,
+                    if (puppyFrame == lastFrame) puppyLookDuration() else PUPPY_FRAME_DURATION,
                 )
             }
         }
@@ -93,9 +91,10 @@ class ClipMatrixToyService : Service() {
             updateMusicLoop()
         }
     }
-    private val notificationChanged: (Int, Boolean) -> Unit = { count, interrupt ->
+    private val notificationChanged: (Int, Boolean, Boolean) -> Unit = { count, interrupt, urgent ->
         serviceHandler.post {
             displayNotificationCount = count
+            notificationUrgent = urgent
             if (count == 0) {
                 notificationUntil = 0
                 serviceHandler.removeCallbacks(returnFromNotification)
@@ -117,12 +116,26 @@ class ClipMatrixToyService : Service() {
                     notificationUntil - System.currentTimeMillis(),
                 )
             }
-            render()
+            if (
+                count == 0 && urgent && interrupt &&
+                ClipMatrixPreferences.puppyEnabled(this@ClipMatrixToyService)
+            ) {
+                if (!showPuppy(PuppyMood.CONCERNED)) render()
+            } else {
+                render()
+            }
         }
     }
     private val returnFromNotification = Runnable {
         notificationUntil = 0
-        render()
+        val concerned = notificationUrgent || displayNotificationCount >= CONCERNED_NOTIFICATION_COUNT
+        if (
+            !concerned ||
+            !ClipMatrixPreferences.puppyEnabled(this@ClipMatrixToyService) ||
+            !showPuppy(PuppyMood.CONCERNED)
+        ) {
+            render()
+        }
     }
     private val returnToClock = Runnable {
         milestoneUntil = 0
@@ -169,6 +182,15 @@ class ClipMatrixToyService : Service() {
                 }
             }
 
+            if (charging || batteryLevel > LOW_BATTERY_LEVEL) lowBatteryPuppyShown = false
+            if (
+                !charging && batteryLevel in 0..LOW_BATTERY_LEVEL && !lowBatteryPuppyShown &&
+                ClipMatrixPreferences.puppyEnabled(this@ClipMatrixToyService) &&
+                showPuppy(PuppyMood.ANGRY)
+            ) {
+                lowBatteryPuppyShown = true
+            }
+
             Log.d(TAG, "battery=$batteryLevel charging=$charging milestone=$activeMilestone")
             render()
         }
@@ -212,7 +234,15 @@ class ClipMatrixToyService : Service() {
                 override fun onServiceConnected(componentName: ComponentName) {
                     registered = matrixManager.register(Glyph.DEVICE_25111p)
                     Log.d(TAG, "sdk connected; registered=$registered")
-                    schedulePuppy()
+                    if (
+                        batteryLevel in 0..LOW_BATTERY_LEVEL && !charging &&
+                        ClipMatrixPreferences.puppyEnabled(this@ClipMatrixToyService) &&
+                        showPuppy(PuppyMood.ANGRY)
+                    ) {
+                        lowBatteryPuppyShown = true
+                    } else {
+                        schedulePuppy()
+                    }
                     updateMusicLoop()
                 }
 
@@ -245,7 +275,10 @@ class ClipMatrixToyService : Service() {
         val face = selectedFace()
         val puppyVisible = face == FaceState.CLOCK && puppyFrame >= 0
         val frame = if (puppyVisible) {
-            pixelFrame(puppyPixels(puppyFrame), brightness = PUPPY_BRIGHTNESS)
+            pixelFrame(
+                puppyPixels(puppyMood, puppyFrame),
+                brightness = ClipMatrixPreferences.puppyBrightness(this),
+            )
         } else when (face) {
             FaceState.CLOCK -> clockFrame()
             FaceState.CHARGING -> pixelFrame(
@@ -315,6 +348,16 @@ class ClipMatrixToyService : Service() {
         return priority.indexOf(FaceState.CHARGING) < priority.indexOf(FaceState.NOTIFICATION)
     }
 
+    private fun showPuppy(mood: PuppyMood = currentPuppyMood()): Boolean {
+        if (!registered || selectedFace() != FaceState.CLOCK) return false
+        serviceHandler.removeCallbacks(advancePuppy)
+        puppyMood = mood
+        puppyFrame = 0
+        render()
+        serviceHandler.postDelayed(advancePuppy, puppyLookDuration())
+        return true
+    }
+
     private fun schedulePuppy() {
         serviceHandler.removeCallbacks(puppyArrival)
         if (!ClipMatrixPreferences.puppyEnabled(this)) {
@@ -322,8 +365,19 @@ class ClipMatrixToyService : Service() {
             puppyFrame = -1
             return
         }
-        val minimum = ClipMatrixPreferences.puppyIntervalMinutes(this).coerceIn(15, 60) * 60_000L
-        serviceHandler.postDelayed(puppyArrival, Random.nextLong(minimum, minimum * 3 + 1))
+        val minimum = ClipMatrixPreferences.puppyMinIntervalMinutes(this) * 60_000L
+        val maximum = ClipMatrixPreferences.puppyMaxIntervalMinutes(this) * 60_000L
+        serviceHandler.postDelayed(puppyArrival, Random.nextLong(minimum, maximum + 1))
+    }
+
+    private fun puppyLookDuration() =
+        ClipMatrixPreferences.puppyStayDurationSeconds(this) * 1_000L
+
+    private fun currentPuppyMood() = when {
+        !charging && batteryLevel in 0..LOW_BATTERY_LEVEL -> PuppyMood.ANGRY
+        notificationUrgent || displayNotificationCount >= CONCERNED_NOTIFICATION_COUNT ->
+            PuppyMood.CONCERNED
+        else -> PuppyMood.PLAYFUL
     }
 
     private fun updateMusicLoop() {
@@ -420,9 +474,8 @@ class ClipMatrixToyService : Service() {
         val HOUR_24: DateTimeFormatter = DateTimeFormatter.ofPattern("HH")
         val HOUR_12: DateTimeFormatter = DateTimeFormatter.ofPattern("hh")
         val MINUTE: DateTimeFormatter = DateTimeFormatter.ofPattern("mm")
-        const val PUPPY_BRIGHTNESS = 180
-        const val PUPPY_FRAME_DURATION = 140L
-        const val PUPPY_LOOK_DURATION = 1_800L
-        const val PUPPY_LAST_FRAME = 4
+        const val PUPPY_FRAME_DURATION = 600L
+        const val LOW_BATTERY_LEVEL = 15
+        const val CONCERNED_NOTIFICATION_COUNT = 5
     }
 }

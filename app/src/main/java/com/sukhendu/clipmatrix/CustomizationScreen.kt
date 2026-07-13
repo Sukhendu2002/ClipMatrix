@@ -58,8 +58,17 @@ internal fun CustomizationScreen(onBack: () -> Unit) {
     var musicFps by remember { mutableIntStateOf(ClipMatrixPreferences.musicFps(context)) }
     var musicBrightness by remember { mutableIntStateOf(ClipMatrixPreferences.musicBrightness(context)) }
     var puppyEnabled by remember { mutableStateOf(ClipMatrixPreferences.puppyEnabled(context)) }
-    var puppyInterval by remember {
-        mutableIntStateOf(ClipMatrixPreferences.puppyIntervalMinutes(context))
+    var puppyMinInterval by remember {
+        mutableIntStateOf(ClipMatrixPreferences.puppyMinIntervalMinutes(context))
+    }
+    var puppyMaxInterval by remember {
+        mutableIntStateOf(ClipMatrixPreferences.puppyMaxIntervalMinutes(context))
+    }
+    var puppyStayDuration by remember {
+        mutableIntStateOf(ClipMatrixPreferences.puppyStayDurationSeconds(context))
+    }
+    var puppyBrightness by remember {
+        mutableIntStateOf(ClipMatrixPreferences.puppyBrightness(context))
     }
     var priority by remember { mutableStateOf(ClipMatrixPreferences.priority(context)) }
 
@@ -107,20 +116,81 @@ internal fun CustomizationScreen(onBack: () -> Unit) {
                             ClipMatrixPreferences.setPuppyEnabled(context, it)
                         },
                     )
+                    Text(
+                        stringResource(R.string.appearance_window),
+                        fontWeight = FontWeight.Medium,
+                    )
                     SliderSetting(
-                        title = stringResource(R.string.appearance_window),
-                        valueLabel = stringResource(
-                            R.string.minutes_range,
-                            puppyInterval,
-                            puppyInterval * 3,
-                        ),
-                        value = puppyInterval.toFloat(),
-                        range = 15f..60f,
+                        title = stringResource(R.string.minimum_wait),
+                        valueLabel = stringResource(R.string.minutes_value, puppyMinInterval),
+                        value = puppyMinInterval.toFloat(),
+                        range = 5f..120f,
                         enabled = puppyEnabled,
-                        steps = 8,
-                        onValueChange = { puppyInterval = (it / 5).roundToInt() * 5 },
+                        steps = 22,
+                        onValueChange = {
+                            puppyMinInterval = (it / 5).roundToInt() * 5
+                            puppyMaxInterval = maxOf(puppyMaxInterval, puppyMinInterval)
+                        },
                         onValueChangeFinished = {
-                            ClipMatrixPreferences.setPuppyIntervalMinutes(context, puppyInterval)
+                            ClipMatrixPreferences.setPuppyMinIntervalMinutes(
+                                context,
+                                puppyMinInterval,
+                            )
+                            ClipMatrixPreferences.setPuppyMaxIntervalMinutes(
+                                context,
+                                puppyMaxInterval,
+                            )
+                        },
+                    )
+                    SliderSetting(
+                        title = stringResource(R.string.maximum_wait),
+                        valueLabel = stringResource(R.string.minutes_value, puppyMaxInterval),
+                        value = puppyMaxInterval.toFloat(),
+                        range = 5f..180f,
+                        enabled = puppyEnabled,
+                        steps = 34,
+                        onValueChange = {
+                            puppyMaxInterval = maxOf(
+                                puppyMinInterval,
+                                (it / 5).roundToInt() * 5,
+                            )
+                        },
+                        onValueChangeFinished = {
+                            ClipMatrixPreferences.setPuppyMaxIntervalMinutes(
+                                context,
+                                puppyMaxInterval,
+                            )
+                        },
+                    )
+                    SliderSetting(
+                        title = stringResource(R.string.puppy_stay_duration),
+                        valueLabel = pluralStringResource(
+                            R.plurals.seconds_value,
+                            puppyStayDuration,
+                            puppyStayDuration,
+                        ),
+                        value = puppyStayDuration.toFloat(),
+                        range = 1f..5f,
+                        enabled = puppyEnabled,
+                        steps = 3,
+                        onValueChange = { puppyStayDuration = it.roundToInt() },
+                        onValueChangeFinished = {
+                            ClipMatrixPreferences.setPuppyStayDurationSeconds(
+                                context,
+                                puppyStayDuration,
+                            )
+                        },
+                    )
+                    SliderSetting(
+                        title = stringResource(R.string.brightness),
+                        valueLabel = brightnessLabel(puppyBrightness),
+                        value = puppyBrightness.toFloat(),
+                        range = 25f..255f,
+                        enabled = puppyEnabled,
+                        steps = 45,
+                        onValueChange = { puppyBrightness = it.roundToInt() },
+                        onValueChangeFinished = {
+                            ClipMatrixPreferences.setPuppyBrightness(context, puppyBrightness)
                         },
                     )
                 }
