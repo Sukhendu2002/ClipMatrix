@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.sukhendu.clipmatrix.glyph.ClipMatrixPreferences
 
 internal object MusicState {
     var playing = false
@@ -35,10 +36,14 @@ class MediaListenerService : NotificationListenerService() {
     private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener {
         updateControllers(it.orEmpty())
     }
+    private val preferencesChanged: () -> Unit = {
+        handler.post { refreshSessions() }
+    }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         NotificationState.onSettingsChanged = ::refreshNotifications
+        ClipMatrixPreferences.addListener(preferencesChanged)
         sessionManager.addOnActiveSessionsChangedListener(sessionsChanged, component, handler)
         refreshSessions()
         refreshNotifications()
@@ -62,6 +67,7 @@ class MediaListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         NotificationState.onSettingsChanged = null
+        ClipMatrixPreferences.removeListener(preferencesChanged)
         eligibleNotifications.clear()
         NotificationState.update(0, interrupt = false)
         sessionManager.removeOnActiveSessionsChangedListener(sessionsChanged)
@@ -71,6 +77,7 @@ class MediaListenerService : NotificationListenerService() {
 
     override fun onDestroy() {
         NotificationState.onSettingsChanged = null
+        ClipMatrixPreferences.removeListener(preferencesChanged)
         eligibleNotifications.clear()
         NotificationState.update(0, interrupt = false)
         sessionManager.removeOnActiveSessionsChangedListener(sessionsChanged)
@@ -108,7 +115,10 @@ class MediaListenerService : NotificationListenerService() {
 
     private fun updateControllers(active: List<MediaController>) {
         controllers.forEach { it.unregisterCallback(controllerCallback) }
-        controllers = active.filter { it.packageName in MUSIC_APPS }
+        val musicApps = ClipMatrixPreferences.musicApps(this)
+        controllers = active.filter {
+            ClipMatrixPreferences.musicEnabled(this) && it.packageName in musicApps
+        }
         controllers.forEach { it.registerCallback(controllerCallback, handler) }
         updatePlayback()
     }
@@ -119,7 +129,4 @@ class MediaListenerService : NotificationListenerService() {
         })
     }
 
-    private companion object {
-        val MUSIC_APPS = setOf("com.google.android.apps.youtube.music", "com.spotify.music")
-    }
 }

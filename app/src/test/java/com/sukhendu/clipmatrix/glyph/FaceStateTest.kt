@@ -35,11 +35,34 @@ class FaceStateTest {
     }
 
     @Test
+    fun priorityCanBeReordered() {
+        assertEquals(
+            FaceState.NOTIFICATION,
+            selectFace(
+                charging = true,
+                milestoneActive = true,
+                musicPlaying = true,
+                notificationActive = true,
+                priority = listOf(FaceState.NOTIFICATION, FaceState.MUSIC, FaceState.CHARGING),
+            ),
+        )
+    }
+
+    @Test
     fun milestoneTriggersOnlyWhenCrossed() {
         assertEquals(50, crossedMilestone(previous = 49, current = 50, lastShown = 0))
         assertEquals(65, crossedMilestone(previous = 59, current = 66, lastShown = 50))
         assertNull(crossedMilestone(previous = 65, current = 65, lastShown = 65))
         assertNull(crossedMilestone(previous = -1, current = 80, lastShown = 0))
+        assertEquals(
+            55,
+            crossedMilestone(
+                previous = 54,
+                current = 55,
+                lastShown = 0,
+                milestones = setOf(55),
+            ),
+        )
     }
 
     @Test
@@ -50,6 +73,14 @@ class FaceStateTest {
         assert(silence.sliceArray(6 * 13 until 7 * 13).all { it != 0 })
         assertEquals(13, silence.count { it != 0 })
         assert(loud.count { it != 0 } > silence.count { it != 0 })
+    }
+
+    @Test
+    fun clockPreviewContainsBothStackedRows() {
+        val preview = clockPreviewPixels(hour = 9, minute = 5)
+        assertEquals(169, preview.size)
+        assert(preview.sliceArray(0 until 5 * 13).any { it != 0 })
+        assert(preview.sliceArray(7 * 13 until 12 * 13).any { it != 0 })
     }
 
     @Test
@@ -66,14 +97,18 @@ class FaceStateTest {
         val eighty = chargingPixels(80)
         val full = chargingPixels(100)
         assertEquals(169, half.size)
-        assertEquals(half[78], half[90])
-        assertNotEquals(0, half[78])
-        assertEquals(0, half[65])
-        assertEquals(0, half[77])
-        assertEquals(eighty[15], eighty[23])
-        assertNotEquals(0, eighty[15])
+        assertEquals(half[91], half[103])
+        assertNotEquals(0, half[91])
+        assertEquals(0, half[78])
+        assertEquals(0, half[90])
+        assertEquals(eighty[27], eighty[37])
+        assertNotEquals(0, eighty[27])
         assertEquals(0, eighty[16])
         assertEquals(0, eighty[22])
+        assertEquals(0, full[15])
+        assertEquals(0, full[23])
+        assertEquals(0, full[145])
+        assertEquals(0, full[153])
         assertNotEquals(0, full[6])
     }
 }

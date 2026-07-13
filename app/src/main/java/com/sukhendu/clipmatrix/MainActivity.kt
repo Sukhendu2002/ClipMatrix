@@ -6,13 +6,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.Toast
+import android.text.format.DateFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,9 +29,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,11 +41,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -53,9 +53,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.sukhendu.clipmatrix.glyph.ClipMatrixPreferences
+import com.sukhendu.clipmatrix.glyph.ClockFormat
+import com.sukhendu.clipmatrix.glyph.chargingPixels
+import com.sukhendu.clipmatrix.glyph.clockPreviewPixels
+import com.sukhendu.clipmatrix.glyph.musicPreviewPixels
+import com.sukhendu.clipmatrix.glyph.notificationPixels
 import com.sukhendu.clipmatrix.media.NotificationPreferences
-import com.sukhendu.clipmatrix.media.NotificationState
 import com.sukhendu.clipmatrix.ui.theme.ClipMatrixTheme
+import java.time.LocalTime
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,7 +72,6 @@ class MainActivity : ComponentActivity() {
                 ClipMatrixScreen(
                     onActivate = ::openToyManager,
                     onEnableMusic = ::openMusicAccess,
-                    onTestNotification = NotificationState::test,
                 )
             }
         }
@@ -92,10 +97,10 @@ class MainActivity : ComponentActivity() {
 private fun ClipMatrixScreen(
     onActivate: () -> Boolean,
     onEnableMusic: () -> Boolean,
-    onTestNotification: () -> Boolean,
 ) {
-    var showActivationError by remember { mutableStateOf(false) }
-    var showNotificationPicker by remember { mutableStateOf(false) }
+    var showActivationError by rememberSaveable { mutableStateOf(false) }
+    var showNotificationPicker by rememberSaveable { mutableStateOf(false) }
+    var showCustomization by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     var notificationsEnabled by remember {
         mutableStateOf(NotificationPreferences.enabled(context))
@@ -113,6 +118,19 @@ private fun ClipMatrixScreen(
         )
         return
     }
+    if (showCustomization) {
+        CustomizationScreen(onBack = { showCustomization = false })
+        return
+    }
+
+    val now = LocalTime.now()
+    val use24Hour = when (ClipMatrixPreferences.clockFormat(context)) {
+        ClockFormat.SYSTEM -> DateFormat.is24HourFormat(context)
+        ClockFormat.HOUR_12 -> false
+        ClockFormat.HOUR_24 -> true
+    }
+    val previewHour = if (use24Hour) now.hour else (now.hour % 12).let { if (it == 0) 12 else it }
+    val clockValue = "${previewHour.toString().padStart(2, '0')}:${now.minute.toString().padStart(2, '0')}"
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
         Column(
@@ -120,141 +138,186 @@ private fun ClipMatrixScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(insets)
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
-            Text(
-                text = stringResource(R.string.app_name).uppercase(),
-                style = MaterialTheme.typography.headlineLarge,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.app_name).uppercase(),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(100.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.device_badge),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(32.dp))
+            Text(
+                text = stringResource(R.string.hero_title),
+                style = MaterialTheme.typography.headlineLarge,
             )
             Text(
-                text = stringResource(R.string.tagline),
+                text = stringResource(R.string.hero_detail),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(top = 8.dp),
             )
 
             Spacer(Modifier.height(32.dp))
-            Image(
-                painter = painterResource(R.drawable.clipmatrix_toy_preview),
-                contentDescription = stringResource(R.string.preview_description),
-                modifier = Modifier.size(248.dp),
+            Text(
+                text = stringResource(R.string.face_previews),
+                style = MaterialTheme.typography.titleMedium,
             )
-            Spacer(Modifier.height(24.dp))
+            Text(
+                text = stringResource(R.string.face_preview_hint),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlyphFaceCard(
+                    title = stringResource(R.string.clock_face),
+                    value = clockValue,
+                    pixels = clockPreviewPixels(previewHour, now.minute),
+                    onClick = { showCustomization = true },
+                    modifier = Modifier.weight(1f),
+                )
+                GlyphFaceCard(
+                    title = stringResource(R.string.preview_charge),
+                    value = stringResource(R.string.percent_value, 80),
+                    pixels = chargingPixels(80),
+                    onClick = { showCustomization = true },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlyphFaceCard(
+                    title = stringResource(R.string.preview_alerts),
+                    value = 3.toString(),
+                    pixels = notificationPixels(3),
+                    onClick = { showCustomization = true },
+                    modifier = Modifier.weight(1f),
+                )
+                GlyphFaceCard(
+                    title = stringResource(R.string.music_face),
+                    value = stringResource(
+                        R.string.fps_value,
+                        ClipMatrixPreferences.musicFps(context),
+                    ),
+                    pixels = musicPreviewPixels(),
+                    onClick = { showCustomization = true },
+                    modifier = Modifier.weight(1f),
+                )
+            }
 
+            Spacer(Modifier.height(16.dp))
+            OutlinedButton(
+                onClick = { showCustomization = true },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+            ) {
+                Text(stringResource(R.string.customize_faces), fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(Modifier.height(24.dp))
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.active_faces),
+                        text = stringResource(R.string.quick_controls),
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    FaceRow("01", stringResource(R.string.clock_face), stringResource(R.string.clock_detail))
-                    FaceRow("02", stringResource(R.string.charge_face), stringResource(R.string.charge_detail))
-                    FaceRow("03", stringResource(R.string.full_face), stringResource(R.string.full_detail))
-                    FaceRow("04", stringResource(R.string.music_face), stringResource(R.string.music_detail))
-                    FaceRow(
-                        "05",
-                        stringResource(R.string.notification_face),
-                        stringResource(R.string.notification_detail),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = notificationsEnabled,
+                                role = Role.Switch,
+                                onValueChange = {
+                                    notificationsEnabled = it
+                                    NotificationPreferences.setEnabled(context, it)
+                                },
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.notification_alerts),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                stringResource(R.string.notification_alerts_detail),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Switch(checked = notificationsEnabled, onCheckedChange = null)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                    OutlinedButton(
+                        onClick = { showNotificationPicker = true },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                    ) {
+                        Text(stringResource(R.string.choose_notification_apps), fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.RECORD_AUDIO,
+                                ) == PackageManager.PERMISSION_GRANTED
+                            ) {
+                                showActivationError = !onEnableMusic()
+                            } else {
+                                audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                    ) {
+                        Text(stringResource(R.string.enable_music_access), fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        text = stringResource(R.string.music_access_hint),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
 
             Spacer(Modifier.height(16.dp))
-            OutlinedButton(
-                onClick = {
-                    if (ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.RECORD_AUDIO,
-                        ) == PackageManager.PERMISSION_GRANTED
-                    ) {
-                        showActivationError = !onEnableMusic()
-                    } else {
-                        audioPermission.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-            ) {
-                Text(stringResource(R.string.enable_music_access), fontWeight = FontWeight.Bold)
-            }
-            Text(
-                text = stringResource(R.string.music_access_hint),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .toggleable(
-                            value = notificationsEnabled,
-                            role = Role.Switch,
-                            onValueChange = {
-                                notificationsEnabled = it
-                                NotificationPreferences.setEnabled(context, it)
-                            },
-                        )
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.notification_alerts),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            stringResource(R.string.notification_alerts_detail),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    Switch(checked = notificationsEnabled, onCheckedChange = null)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(
-                onClick = { showNotificationPicker = true },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-            ) {
-                Text(stringResource(R.string.choose_notification_apps), fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(
-                onClick = {
-                    Toast.makeText(
-                        context,
-                        if (onTestNotification()) R.string.test_notification_sent
-                        else R.string.test_notification_unavailable,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-            ) {
-                Text(stringResource(R.string.test_notification), fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.height(12.dp))
             Button(
                 onClick = { showActivationError = !onActivate() },
                 colors = ButtonDefaults.buttonColors(
@@ -273,7 +336,9 @@ private fun ClipMatrixScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
             )
         }
     }
@@ -292,20 +357,6 @@ private fun ClipMatrixScreen(
     }
 }
 
-@Composable
-private fun FaceRow(index: String, title: String, detail: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Text(index, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-        Column {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
 
 @Preview(showBackground = true, backgroundColor = 0xFF000000)
 @Composable
@@ -314,7 +365,6 @@ private fun ClipMatrixPreview() {
         ClipMatrixScreen(
             onActivate = { true },
             onEnableMusic = { true },
-            onTestNotification = { true },
         )
     }
 }

@@ -43,9 +43,4 @@ internal object NotificationState {
         if (changed || interrupt) onChange?.invoke(value, interrupt)
     }
 
-    fun test(): Boolean {
-        val listener = onChange ?: return false
-        listener(1, true)
-        return true
-    }
 }

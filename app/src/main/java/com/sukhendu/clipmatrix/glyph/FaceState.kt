@@ -7,16 +7,24 @@ internal fun selectFace(
     milestoneActive: Boolean,
     musicPlaying: Boolean = false,
     notificationActive: Boolean = false,
-) = when {
-    charging && milestoneActive -> FaceState.CHARGING
-    notificationActive -> FaceState.NOTIFICATION
-    musicPlaying -> FaceState.MUSIC
-    else -> FaceState.CLOCK
+    priority: List<FaceState> = DEFAULT_FACE_PRIORITY,
+): FaceState {
+    val active = setOfNotNull(
+        FaceState.CHARGING.takeIf { charging && milestoneActive },
+        FaceState.NOTIFICATION.takeIf { notificationActive },
+        FaceState.MUSIC.takeIf { musicPlaying },
+    )
+    return priority.firstOrNull(active::contains) ?: FaceState.CLOCK
 }
 
-internal fun crossedMilestone(previous: Int, current: Int, lastShown: Int): Int? {
+internal fun crossedMilestone(
+    previous: Int,
+    current: Int,
+    lastShown: Int,
+    milestones: Set<Int> = DEFAULT_CHARGE_MILESTONES,
+): Int? {
     if (previous < 0 || current <= previous) return null
-    return CHARGE_MILESTONES.lastOrNull { it in (maxOf(previous, lastShown) + 1)..current }
+    return milestones.sorted().lastOrNull { it in (maxOf(previous, lastShown) + 1)..current }
 }
 
 internal fun audioWaveformPixels(waveform: ByteArray): IntArray {
@@ -50,6 +58,21 @@ internal fun audioWaveformPixels(waveform: ByteArray): IntArray {
     return pixels
 }
 
+internal fun clockPreviewPixels(hour: Int, minute: Int): IntArray =
+    digitTextPixels(hour.coerceIn(0, 23).toString().padStart(2, '0'), y = 0, patterns = DIGITS).apply {
+        val minutes = digitTextPixels(
+            minute.coerceIn(0, 59).toString().padStart(2, '0'),
+            y = 7,
+            patterns = DIGITS,
+        )
+        minutes.forEachIndexed { index, pixel -> if (pixel != 0) this[index] = pixel }
+    }
+
+internal fun musicPreviewPixels(): IntArray = audioWaveformPixels(
+    byteArrayOf(128.toByte(), 156.toByte(), 86.toByte(), 188.toByte(), 72.toByte(), 174.toByte(),
+        48.toByte(), 192.toByte(), 82.toByte(), 164.toByte(), 104.toByte(), 148.toByte(), 128.toByte()),
+)
+
 internal fun notificationPixels(count: Int): IntArray =
     digitPixels(count.coerceIn(1, 99), y = 4, patterns = DIGITS)
 
@@ -57,17 +80,18 @@ internal fun chargingPixels(level: Int): IntArray =
     digitPixels(level.coerceIn(0, 100), y = 4, patterns = DIGITS).apply {
         val safeLevel = level.coerceIn(0, 100)
         if (safeLevel > 0) this[CHARGE_BOTTOM_CENTER] = WHITE
-        val target = kotlin.math.round(CHARGE_LED_COUNT * safeLevel / 100.0).toInt()
-        val litPairs = target / 2
-        repeat((litPairs * 2).coerceAtMost(CHARGE_RING_PAIRS.size)) {
+        val litCount = symmetricChargeLedCount(safeLevel)
+        repeat((litCount - 1).coerceAtLeast(0).coerceAtMost(CHARGE_RING_PAIRS.size)) {
             this[CHARGE_RING_PAIRS[it]] = WHITE
         }
-        if (safeLevel == 100) this[CHARGE_TOP_CENTER] = WHITE
+        if (litCount == CHARGE_LED_COUNT) this[CHARGE_TOP_CENTER] = WHITE
     }
 
-private fun digitPixels(value: Int, y: Int, patterns: Map<Char, List<String>>): IntArray {
+private fun digitPixels(value: Int, y: Int, patterns: Map<Char, List<String>>): IntArray =
+    digitTextPixels(value.toString(), y, patterns)
+
+private fun digitTextPixels(text: String, y: Int, patterns: Map<Char, List<String>>): IntArray {
     val pixels = IntArray(13 * 13)
-    val text = value.toString()
     val startX = (13 - (text.length * 3 + text.length - 1)) / 2
     text.forEachIndexed { digitIndex, digit ->
         patterns.getValue(digit).forEachIndexed { rowIndex, row ->
@@ -79,21 +103,32 @@ private fun digitPixels(value: Int, y: Int, patterns: Map<Char, List<String>>): 
     return pixels
 }
 
-private val CHARGE_MILESTONES = intArrayOf(50, 60, 65, 70, 75, 80, 85, 90, 95, 100)
+internal val DEFAULT_CHARGE_MILESTONES = setOf(50, 60, 65, 70, 75, 80, 85, 90, 95, 100)
+internal val DEFAULT_FACE_PRIORITY =
+    listOf(FaceState.CHARGING, FaceState.NOTIFICATION, FaceState.MUSIC)
 private const val CHARGE_BOTTOM_CENTER = 162
 private const val CHARGE_TOP_CENTER = 6
-private const val CHARGE_LED_COUNT = 36
+private const val CHARGE_LED_COUNT = 32
 private val CHARGE_RING_PAIRS = intArrayOf(
     161, 163, 160, 164,
-    146, 152, 145, 153,
-    131, 141, 118, 128,
-    104, 116, 91, 103,
-    78, 90, 65, 77,
-    52, 64, 40, 50,
-    27, 37, 15, 23,
+    146, 152, 131, 141,
+    118, 128, 104, 116,
+    91, 103, 78, 90,
+    65, 77, 52, 64,
+    40, 50, 27, 37,
     16, 22, 4, 8,
     5, 7,
 )
+
+private fun symmetricChargeLedCount(level: Int): Int {
+    if (level <= 0) return 0
+    if (level >= 100) return CHARGE_LED_COUNT
+    val desired = CHARGE_LED_COUNT * level / 100.0
+    val floor = kotlin.math.floor(desired).toInt()
+    val lower = (if (floor % 2 == 0) floor - 1 else floor).coerceAtLeast(1)
+    val upper = (lower + 2).coerceAtMost(CHARGE_LED_COUNT - 1)
+    return if (desired - lower <= upper - desired) lower else upper
+}
 private val MAX_WAVE_HEIGHT = intArrayOf(2, 4, 5, 5, 6, 6, 6, 6, 6, 5, 5, 4, 2)
 private const val WHITE = -0x1
 private const val DIM = -0xb9b9ba

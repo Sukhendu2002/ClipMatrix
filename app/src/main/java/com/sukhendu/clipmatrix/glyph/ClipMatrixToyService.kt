@@ -47,6 +47,19 @@ class ClipMatrixToyService : Service() {
     private val musicChanged: () -> Unit = {
         serviceHandler.post { updateMusicLoop() }
     }
+    private val settingsChanged: () -> Unit = {
+        serviceHandler.post {
+            if (
+                !ClipMatrixPreferences.chargingEnabled(this@ClipMatrixToyService) ||
+                activeMilestone !in ClipMatrixPreferences.chargeMilestones(this@ClipMatrixToyService)
+            ) {
+                milestoneUntil = 0
+                activeMilestone = 0
+                serviceHandler.removeCallbacks(returnToClock)
+            }
+            updateMusicLoop()
+        }
+    }
     private val notificationChanged: (Int, Boolean) -> Unit = { count, interrupt ->
         serviceHandler.post {
             displayNotificationCount = count
@@ -54,9 +67,16 @@ class ClipMatrixToyService : Service() {
                 notificationUntil = 0
                 serviceHandler.removeCallbacks(returnFromNotification)
             } else if (interrupt) {
+                val duration = ClipMatrixPreferences.notificationDurationSeconds(
+                    this@ClipMatrixToyService,
+                ) * 1_000L
                 notificationUntil = maxOf(
-                    System.currentTimeMillis() + NOTIFICATION_DURATION_MS,
-                    if (milestoneActive()) milestoneUntil + NOTIFICATION_DURATION_MS else 0,
+                    System.currentTimeMillis() + duration,
+                    if (milestoneActive() && chargingOutranksNotifications()) {
+                        milestoneUntil + duration
+                    } else {
+                        0
+                    },
                 )
                 serviceHandler.removeCallbacks(returnFromNotification)
                 serviceHandler.postDelayed(
@@ -93,18 +113,26 @@ class ClipMatrixToyService : Service() {
                 charging = intent.action == Intent.ACTION_POWER_CONNECTED
             }
 
-            if (!charging) {
+            if (!charging || !ClipMatrixPreferences.chargingEnabled(this@ClipMatrixToyService)) {
                 lastMilestone = 0
                 milestoneUntil = 0
                 activeMilestone = 0
                 serviceHandler.removeCallbacks(returnToClock)
             } else {
-                crossedMilestone(previousLevel, batteryLevel, lastMilestone)?.let { milestone ->
+                crossedMilestone(
+                    previous = previousLevel,
+                    current = batteryLevel,
+                    lastShown = lastMilestone,
+                    milestones = ClipMatrixPreferences.chargeMilestones(this@ClipMatrixToyService),
+                )?.let { milestone ->
+                    val duration = ClipMatrixPreferences.chargeDurationSeconds(
+                        this@ClipMatrixToyService,
+                    ) * 1_000L
                     lastMilestone = milestone
                     activeMilestone = milestone
-                    milestoneUntil = System.currentTimeMillis() + MILESTONE_DURATION_MS
+                    milestoneUntil = System.currentTimeMillis() + duration
                     serviceHandler.removeCallbacks(returnToClock)
-                    serviceHandler.postDelayed(returnToClock, MILESTONE_DURATION_MS)
+                    serviceHandler.postDelayed(returnToClock, duration)
                 }
             }
 
@@ -129,6 +157,7 @@ class ClipMatrixToyService : Service() {
     override fun onBind(intent: Intent): IBinder {
         MusicState.onChange = musicChanged
         NotificationState.onChange = notificationChanged
+        ClipMatrixPreferences.addListener(settingsChanged)
         registerReceiver(
             batteryReceiver,
             IntentFilter().apply {
@@ -171,17 +200,21 @@ class ClipMatrixToyService : Service() {
         val matrixManager = manager ?: return
         if (!registered) return
 
-        val face = selectFace(
-            charging = charging,
-            milestoneActive = milestoneActive(),
-            musicPlaying = MusicState.playing,
-            notificationActive = notificationActive(),
-        )
+        val face = selectedFace()
         val frame = when (face) {
             FaceState.CLOCK -> clockFrame()
-            FaceState.CHARGING -> pixelFrame(chargingPixels(activeMilestone), brightness = 220)
-            FaceState.NOTIFICATION -> pixelFrame(notificationPixels(displayNotificationCount), brightness = 220)
-            FaceState.MUSIC -> pixelFrame(audioWaveformPixels(latestWaveform), brightness = 170)
+            FaceState.CHARGING -> pixelFrame(
+                chargingPixels(activeMilestone),
+                brightness = ClipMatrixPreferences.chargeBrightness(this),
+            )
+            FaceState.NOTIFICATION -> pixelFrame(
+                notificationPixels(displayNotificationCount),
+                brightness = ClipMatrixPreferences.notificationBrightness(this),
+            )
+            FaceState.MUSIC -> pixelFrame(
+                audioWaveformPixels(latestWaveform),
+                brightness = ClipMatrixPreferences.musicBrightness(this),
+            )
         }
 
         runCatching { matrixManager.setMatrixFrame(frame) }
@@ -191,8 +224,13 @@ class ClipMatrixToyService : Service() {
 
     private fun clockFrame(): GlyphMatrixFrame {
         val now = LocalTime.now()
+        val hourFormat = when (ClipMatrixPreferences.clockFormat(this)) {
+            ClockFormat.SYSTEM -> if (DateFormat.is24HourFormat(this)) HOUR_24 else HOUR_12
+            ClockFormat.HOUR_12 -> HOUR_12
+            ClockFormat.HOUR_24 -> HOUR_24
+        }
         val hours = GlyphMatrixObject.Builder()
-            .setText(now.format(if (DateFormat.is24HourFormat(this)) HOUR_24 else HOUR_12))
+            .setText(now.format(hourFormat))
             .setPosition(2, 0)
             .setReverse(true)
             .build()
@@ -216,6 +254,19 @@ class ClipMatrixToyService : Service() {
 
     private fun notificationActive() =
         displayNotificationCount > 0 && System.currentTimeMillis() < notificationUntil
+
+    private fun selectedFace() = selectFace(
+        charging = charging,
+        milestoneActive = milestoneActive(),
+        musicPlaying = MusicState.playing,
+        notificationActive = notificationActive(),
+        priority = ClipMatrixPreferences.priority(this),
+    )
+
+    private fun chargingOutranksNotifications(): Boolean {
+        val priority = ClipMatrixPreferences.priority(this)
+        return priority.indexOf(FaceState.CHARGING) < priority.indexOf(FaceState.NOTIFICATION)
+    }
 
     private fun updateMusicLoop() {
         if (MusicState.playing) startAudioCapture() else stopAudioCapture()
@@ -242,10 +293,9 @@ class ClipMatrixToyService : Service() {
                                 val now = SystemClock.uptimeMillis()
                                 if (
                                     registered &&
-                                    MusicState.playing &&
-                                    !milestoneActive() &&
-                                    !notificationActive() &&
-                                    now - lastWaveformRender >= MIN_WAVEFORM_FRAME_MS
+                                    selectedFace() == FaceState.MUSIC &&
+                                    now - lastWaveformRender >=
+                                    1_000L / ClipMatrixPreferences.musicFps(this@ClipMatrixToyService)
                                 ) {
                                     lastWaveformRender = now
                                     render()
@@ -288,6 +338,7 @@ class ClipMatrixToyService : Service() {
     private fun cleanUp() {
         if (MusicState.onChange === musicChanged) MusicState.onChange = null
         if (NotificationState.onChange === notificationChanged) NotificationState.onChange = null
+        ClipMatrixPreferences.removeListener(settingsChanged)
         stopAudioCapture()
         serviceHandler.removeCallbacks(returnFromNotification)
         serviceHandler.removeCallbacks(returnToClock)
@@ -305,9 +356,6 @@ class ClipMatrixToyService : Service() {
 
     private companion object {
         const val TAG = "ClipMatrixToy"
-        const val MILESTONE_DURATION_MS = 60_000L
-        const val NOTIFICATION_DURATION_MS = 10_000L
-        const val MIN_WAVEFORM_FRAME_MS = 100L
         val HOUR_24: DateTimeFormatter = DateTimeFormatter.ofPattern("HH")
         val HOUR_12: DateTimeFormatter = DateTimeFormatter.ofPattern("hh")
         val MINUTE: DateTimeFormatter = DateTimeFormatter.ofPattern("mm")
