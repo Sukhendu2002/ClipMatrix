@@ -10,13 +10,6 @@ ClipMatrix is an Android application for customizing what appears on the **Glyph
   <img src="docs/images/app/home.png" width="360" alt="ClipMatrix home page showing puppy, clock, charging, alert, and music Glyph Matrix previews" />
 </p>
 
-## Screenshots
-
-<p align="center">
-  <img src="docs/images/app/home-hero.png" width="46%" alt="ClipMatrix home page heading" />
-  <img src="docs/images/app/face-previews.png" width="46%" alt="ClipMatrix puppy, clock, charge, and alert previews" />
-</p>
-
 ## Compatibility
 
 ClipMatrix is built exclusively for the **Nothing Phone (4a) Pro** (`A069P`) running a supported Nothing OS build. The app checks the device model at runtime and shows an unsupported-device screen everywhere else.
