@@ -10,7 +10,12 @@
     <string name="charge_face">CHARGING</string>
     <string name="charge_detail">One-minute alerts at charge milestones</string>
     <string name="full_face">CHARGE MILESTONES</string>
-    <string name="full_detail">50%, 60%, then every 5% through full</string>
+    <string name="full_detail" formatted="false">50%, 60%, then every 5% through full</string>
+    <string name="music_face">MUSIC</string>
+    <string name="music_detail">Real output waveform for YouTube Music and Spotify</string>
+    <string name="music_access_name">ClipMatrix music access</string>
+    <string name="enable_music_access">ENABLE REAL AUDIO</string>
+    <string name="music_access_hint">Allows low-quality waveform analysis only. ClipMatrix does not store audio.</string>
     <string name="activate_toy">ACTIVATE TOY</string>
     <string name="activation_hint">Opens Nothing Settings. Select ClipMatrix as your Always-on Glyph Toy.</string>
     <string name="activation_error_title">Nothing Glyph settings unavailable</string>

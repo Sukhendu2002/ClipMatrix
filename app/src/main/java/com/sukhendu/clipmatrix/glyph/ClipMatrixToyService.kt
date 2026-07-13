@@ -1,18 +1,22 @@
 package com.sukhendu.clipmatrix.glyph
 
+import android.Manifest
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.media.audiofx.Visualizer
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import android.os.SystemClock
 import android.text.format.DateFormat
 import android.util.Log
 import com.nothing.ketchum.Glyph
@@ -20,6 +24,7 @@ import com.nothing.ketchum.GlyphMatrixFrame
 import com.nothing.ketchum.GlyphMatrixManager
 import com.nothing.ketchum.GlyphMatrixObject
 import com.nothing.ketchum.GlyphToy
+import com.sukhendu.clipmatrix.media.MusicState
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -32,7 +37,13 @@ class ClipMatrixToyService : Service() {
     private var lastMilestone = 0
     private var activeMilestone = 0
     private var milestoneUntil = 0L
+    private var audioVisualizer: Visualizer? = null
+    private var latestWaveform = ByteArray(0)
+    private var lastWaveformRender = 0L
 
+    private val musicChanged: () -> Unit = {
+        serviceHandler.post { updateMusicLoop() }
+    }
     private val returnToClock = Runnable {
         milestoneUntil = 0
         activeMilestone = 0
@@ -89,6 +100,7 @@ class ClipMatrixToyService : Service() {
     private val messenger = Messenger(serviceHandler)
 
     override fun onBind(intent: Intent): IBinder {
+        MusicState.onChange = musicChanged
         registerReceiver(
             batteryReceiver,
             IntentFilter().apply {
@@ -105,7 +117,7 @@ class ClipMatrixToyService : Service() {
                 override fun onServiceConnected(componentName: ComponentName) {
                     registered = matrixManager.register(Glyph.DEVICE_25111p)
                     Log.d(TAG, "sdk connected; registered=$registered")
-                    render()
+                    updateMusicLoop()
                 }
 
                 override fun onServiceDisconnected(componentName: ComponentName) {
@@ -131,15 +143,15 @@ class ClipMatrixToyService : Service() {
         val matrixManager = manager ?: return
         if (!registered) return
 
-        val milestoneActive = activeMilestone > 0 && System.currentTimeMillis() < milestoneUntil
-        val face = selectFace(charging, milestoneActive)
+        val face = selectFace(charging, milestoneActive(), MusicState.playing)
         val frame = when (face) {
             FaceState.CLOCK -> clockFrame()
-            FaceState.CHARGING -> pixelFrame(activeMilestone, (activeMilestone + 19) / 20)
+            FaceState.CHARGING -> pixelFrame(minimalFacePixels(activeMilestone, (activeMilestone + 19) / 20))
+            FaceState.MUSIC -> pixelFrame(audioWaveformPixels(latestWaveform), brightness = 170)
         }
 
         runCatching { matrixManager.setMatrixFrame(frame) }
-            .onSuccess { Log.d(TAG, "rendered=$face") }
+            .onSuccess { if (face != FaceState.MUSIC) Log.d(TAG, "rendered=$face") }
             .onFailure { Log.e(TAG, "render failed", it) }
     }
 
@@ -158,22 +170,86 @@ class ClipMatrixToyService : Service() {
         return GlyphMatrixFrame.Builder().addTop(hours).addMid(minutes).build(this)
     }
 
-    private fun pixelFrame(value: Int, barSegments: Int): GlyphMatrixFrame {
+    private fun pixelFrame(pixels: IntArray, brightness: Int = 200): GlyphMatrixFrame {
         val glyph = GlyphMatrixObject.Builder()
-            .setImageSource(
-                Bitmap.createBitmap(
-                    minimalFacePixels(value, barSegments),
-                    13,
-                    13,
-                    Bitmap.Config.ARGB_8888,
-                )
-            )
-            .setBrightness(200)
+            .setImageSource(Bitmap.createBitmap(pixels, 13, 13, Bitmap.Config.ARGB_8888))
+            .setBrightness(brightness)
             .build()
         return GlyphMatrixFrame.Builder().addTop(glyph).build(this)
     }
 
+    private fun milestoneActive() = activeMilestone > 0 && System.currentTimeMillis() < milestoneUntil
+
+    private fun updateMusicLoop() {
+        if (MusicState.playing) startAudioCapture() else stopAudioCapture()
+        render()
+    }
+
+    private fun startAudioCapture() {
+        if (audioVisualizer != null || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        runCatching {
+            Visualizer(0).apply {
+                captureSize = Visualizer.getCaptureSizeRange().first()
+                scalingMode = Visualizer.SCALING_MODE_NORMALIZED
+                setDataCaptureListener(
+                    object : Visualizer.OnDataCaptureListener {
+                        override fun onWaveFormDataCapture(
+                            visualizer: Visualizer,
+                            waveform: ByteArray,
+                            samplingRate: Int,
+                        ) {
+                            latestWaveform = waveform.copyOf()
+                            serviceHandler.post {
+                                val now = SystemClock.uptimeMillis()
+                                if (
+                                    registered &&
+                                    MusicState.playing &&
+                                    !milestoneActive() &&
+                                    now - lastWaveformRender >= MIN_WAVEFORM_FRAME_MS
+                                ) {
+                                    lastWaveformRender = now
+                                    render()
+                                }
+                            }
+                        }
+
+                        override fun onFftDataCapture(
+                            visualizer: Visualizer,
+                            fft: ByteArray,
+                            samplingRate: Int,
+                        ) = Unit
+                    },
+                    Visualizer.getMaxCaptureRate(),
+                    true,
+                    false,
+                )
+                enabled = true
+            }
+        }.onSuccess {
+            audioVisualizer = it
+            Log.d(TAG, "real audio capture started")
+        }.onFailure {
+            Log.e(TAG, "real audio capture unavailable", it)
+        }
+    }
+
+    private fun stopAudioCapture() {
+        audioVisualizer?.let { visualizer ->
+            runCatching {
+                visualizer.enabled = false
+                visualizer.release()
+            }
+        }
+        audioVisualizer = null
+        latestWaveform = ByteArray(0)
+        lastWaveformRender = 0
+    }
+
     private fun cleanUp() {
+        if (MusicState.onChange === musicChanged) MusicState.onChange = null
+        stopAudioCapture()
         serviceHandler.removeCallbacks(returnToClock)
         if (receiverRegistered) {
             unregisterReceiver(batteryReceiver)
@@ -190,6 +266,7 @@ class ClipMatrixToyService : Service() {
     private companion object {
         const val TAG = "ClipMatrixToy"
         const val MILESTONE_DURATION_MS = 60_000L
+        const val MIN_WAVEFORM_FRAME_MS = 100L
         val HOUR_24: DateTimeFormatter = DateTimeFormatter.ofPattern("HH")
         val HOUR_12: DateTimeFormatter = DateTimeFormatter.ofPattern("hh")
         val MINUTE: DateTimeFormatter = DateTimeFormatter.ofPattern("mm")

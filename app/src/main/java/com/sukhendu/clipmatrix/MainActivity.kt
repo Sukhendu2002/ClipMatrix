@@ -1,10 +1,15 @@
 package com.sukhendu.clipmatrix
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +30,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,12 +41,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.sukhendu.clipmatrix.ui.theme.ClipMatrixTheme
 
 class MainActivity : ComponentActivity() {
@@ -49,10 +57,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             ClipMatrixTheme {
-                ClipMatrixScreen(onActivate = ::openToyManager)
+                ClipMatrixScreen(
+                    onActivate = ::openToyManager,
+                    onEnableMusic = ::openMusicAccess,
+                )
             }
         }
     }
+
+    private fun openMusicAccess() = runCatching {
+        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    }.isSuccess
 
     private fun openToyManager() = runCatching {
         startActivity(
@@ -67,8 +82,17 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ClipMatrixScreen(onActivate: () -> Boolean) {
+private fun ClipMatrixScreen(
+    onActivate: () -> Boolean,
+    onEnableMusic: () -> Boolean,
+) {
     var showActivationError by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val audioPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) showActivationError = !onEnableMusic()
+    }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
         Column(
@@ -114,10 +138,38 @@ private fun ClipMatrixScreen(onActivate: () -> Boolean) {
                     FaceRow("01", stringResource(R.string.clock_face), stringResource(R.string.clock_detail))
                     FaceRow("02", stringResource(R.string.charge_face), stringResource(R.string.charge_detail))
                     FaceRow("03", stringResource(R.string.full_face), stringResource(R.string.full_detail))
+                    FaceRow("04", stringResource(R.string.music_face), stringResource(R.string.music_detail))
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
+            OutlinedButton(
+                onClick = {
+                    if (ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO,
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        showActivationError = !onEnableMusic()
+                    } else {
+                        audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+            ) {
+                Text(stringResource(R.string.enable_music_access), fontWeight = FontWeight.Bold)
+            }
+            Text(
+                text = stringResource(R.string.music_access_hint),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            Spacer(Modifier.height(4.dp))
             Button(
                 onClick = { showActivationError = !onActivate() },
                 colors = ButtonDefaults.buttonColors(
@@ -173,5 +225,10 @@ private fun FaceRow(index: String, title: String, detail: String) {
 @Preview(showBackground = true, backgroundColor = 0xFF000000)
 @Composable
 private fun ClipMatrixPreview() {
-    ClipMatrixTheme { ClipMatrixScreen(onActivate = { true }) }
+    ClipMatrixTheme {
+        ClipMatrixScreen(
+            onActivate = { true },
+            onEnableMusic = { true },
+        )
+    }
 }
