@@ -35,10 +35,21 @@ android {
     buildFeatures {
         compose = true
     }
+    packaging {
+        jniLibs.keepDebugSymbols += "**/libandroidx.graphics.path.so"
+    }
+    lint {
+        disable += setOf(
+            "AndroidGradlePluginVersion",
+            "GradleDependency",
+            "NewerVersionAvailable",
+            "OldTargetApi",
+        )
+    }
 }
 
 dependencies {
-    implementation(files("GlyphMatrix-Developer-Kit-main/glyph-matrix-sdk-2.0.aar"))
+    implementation(files("libs/glyph-matrix-sdk-2.0.aar"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
