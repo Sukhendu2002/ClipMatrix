@@ -1,0 +1,197 @@
+package com.sukhendu.clipmatrix.glyph
+
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.os.BatteryManager
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import android.text.format.DateFormat
+import android.util.Log
+import com.nothing.ketchum.Glyph
+import com.nothing.ketchum.GlyphMatrixFrame
+import com.nothing.ketchum.GlyphMatrixManager
+import com.nothing.ketchum.GlyphMatrixObject
+import com.nothing.ketchum.GlyphToy
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+
+class ClipMatrixToyService : Service() {
+    private var manager: GlyphMatrixManager? = null
+    private var registered = false
+    private var receiverRegistered = false
+    private var charging = false
+    private var batteryLevel = -1
+    private var lastMilestone = 0
+    private var activeMilestone = 0
+    private var milestoneUntil = 0L
+
+    private val returnToClock = Runnable {
+        milestoneUntil = 0
+        activeMilestone = 0
+        render()
+    }
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val previousLevel = batteryLevel
+            if (intent.action == Intent.ACTION_BATTERY_CHANGED) {
+                val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                batteryLevel = (intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / scale)
+                    .coerceIn(0, 100)
+                val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                charging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0 && status in setOf(
+                    BatteryManager.BATTERY_STATUS_CHARGING,
+                    BatteryManager.BATTERY_STATUS_FULL,
+                )
+            } else {
+                charging = intent.action == Intent.ACTION_POWER_CONNECTED
+            }
+
+            if (!charging) {
+                lastMilestone = 0
+                milestoneUntil = 0
+                activeMilestone = 0
+                serviceHandler.removeCallbacks(returnToClock)
+            } else {
+                crossedMilestone(previousLevel, batteryLevel, lastMilestone)?.let { milestone ->
+                    lastMilestone = milestone
+                    activeMilestone = milestone
+                    milestoneUntil = System.currentTimeMillis() + MILESTONE_DURATION_MS
+                    serviceHandler.removeCallbacks(returnToClock)
+                    serviceHandler.postDelayed(returnToClock, MILESTONE_DURATION_MS)
+                }
+            }
+
+            Log.d(TAG, "battery=$batteryLevel charging=$charging milestone=$activeMilestone")
+            render()
+        }
+    }
+
+    private val serviceHandler = object : Handler(Looper.getMainLooper()) {
+        override fun handleMessage(message: Message) {
+            if (message.what == GlyphToy.MSG_GLYPH_TOY) {
+                val event = message.data.getString(GlyphToy.MSG_GLYPH_TOY_DATA)
+                Log.d(TAG, "event=$event")
+                if (event == GlyphToy.EVENT_AOD) render()
+            } else {
+                super.handleMessage(message)
+            }
+        }
+    }
+    private val messenger = Messenger(serviceHandler)
+
+    override fun onBind(intent: Intent): IBinder {
+        registerReceiver(
+            batteryReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_BATTERY_CHANGED)
+                addAction(Intent.ACTION_POWER_CONNECTED)
+                addAction(Intent.ACTION_POWER_DISCONNECTED)
+            },
+            RECEIVER_NOT_EXPORTED,
+        )
+        receiverRegistered = true
+
+        manager = GlyphMatrixManager.getInstance(applicationContext).also { matrixManager ->
+            matrixManager.init(object : GlyphMatrixManager.Callback {
+                override fun onServiceConnected(componentName: ComponentName) {
+                    registered = matrixManager.register(Glyph.DEVICE_25111p)
+                    Log.d(TAG, "sdk connected; registered=$registered")
+                    render()
+                }
+
+                override fun onServiceDisconnected(componentName: ComponentName) {
+                    registered = false
+                    Log.d(TAG, "sdk disconnected")
+                }
+            })
+        }
+        return messenger.binder
+    }
+
+    override fun onUnbind(intent: Intent): Boolean {
+        cleanUp()
+        return false
+    }
+
+    override fun onDestroy() {
+        cleanUp()
+        super.onDestroy()
+    }
+
+    private fun render() {
+        val matrixManager = manager ?: return
+        if (!registered) return
+
+        val milestoneActive = activeMilestone > 0 && System.currentTimeMillis() < milestoneUntil
+        val face = selectFace(charging, milestoneActive)
+        val frame = when (face) {
+            FaceState.CLOCK -> clockFrame()
+            FaceState.CHARGING -> pixelFrame(activeMilestone, (activeMilestone + 19) / 20)
+        }
+
+        runCatching { matrixManager.setMatrixFrame(frame) }
+            .onSuccess { Log.d(TAG, "rendered=$face") }
+            .onFailure { Log.e(TAG, "render failed", it) }
+    }
+
+    private fun clockFrame(): GlyphMatrixFrame {
+        val now = LocalTime.now()
+        val hours = GlyphMatrixObject.Builder()
+            .setText(now.format(if (DateFormat.is24HourFormat(this)) HOUR_24 else HOUR_12))
+            .setPosition(2, 0)
+            .setReverse(true)
+            .build()
+        val minutes = GlyphMatrixObject.Builder()
+            .setText(now.format(MINUTE))
+            .setPosition(2, 6)
+            .setReverse(true)
+            .build()
+        return GlyphMatrixFrame.Builder().addTop(hours).addMid(minutes).build(this)
+    }
+
+    private fun pixelFrame(value: Int, barSegments: Int): GlyphMatrixFrame {
+        val glyph = GlyphMatrixObject.Builder()
+            .setImageSource(
+                Bitmap.createBitmap(
+                    minimalFacePixels(value, barSegments),
+                    13,
+                    13,
+                    Bitmap.Config.ARGB_8888,
+                )
+            )
+            .setBrightness(200)
+            .build()
+        return GlyphMatrixFrame.Builder().addTop(glyph).build(this)
+    }
+
+    private fun cleanUp() {
+        serviceHandler.removeCallbacks(returnToClock)
+        if (receiverRegistered) {
+            unregisterReceiver(batteryReceiver)
+            receiverRegistered = false
+        }
+        manager?.run {
+            turnOff()
+            unInit()
+        }
+        manager = null
+        registered = false
+    }
+
+    private companion object {
+        const val TAG = "ClipMatrixToy"
+        const val MILESTONE_DURATION_MS = 60_000L
+        val HOUR_24: DateTimeFormatter = DateTimeFormatter.ofPattern("HH")
+        val HOUR_12: DateTimeFormatter = DateTimeFormatter.ofPattern("hh")
+        val MINUTE: DateTimeFormatter = DateTimeFormatter.ofPattern("mm")
+    }
+}

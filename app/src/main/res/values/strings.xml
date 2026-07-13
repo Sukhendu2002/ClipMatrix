@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">ClipMatrix</string>
+    <string name="clipmatrix_toy_name">ClipMatrix</string>
+    <string name="clipmatrix_toy_summary">Clock, charging status, and full-charge alert in one Glyph Toy.</string>
+    <string name="tagline">One toy. The right signal.</string>
+    <string name="preview_description">ClipMatrix Glyph Matrix preview</string>
+    <string name="active_faces">ACTIVE FACES</string>
+    <string name="clock_face">CLOCK</string>
+    <string name="clock_detail">The quiet default</string>
+    <string name="charge_face">CHARGING</string>
+    <string name="charge_detail">One-minute alerts at charge milestones</string>
+    <string name="full_face">CHARGE MILESTONES</string>
+    <string name="full_detail">50%, 60%, then every 5% through full</string>
+    <string name="activate_toy">ACTIVATE TOY</string>
+    <string name="activation_hint">Opens Nothing Settings. Select ClipMatrix as your Always-on Glyph Toy.</string>
+    <string name="activation_error_title">Nothing Glyph settings unavailable</string>
+    <string name="activation_error_body">ClipMatrix requires a Phone (4a) Pro with a supported Nothing OS build.</string>
+</resources>
