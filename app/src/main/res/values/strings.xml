@@ -37,7 +37,7 @@
     <string name="clock_24_hour">24 hour</string>
     <string name="puppy_settings">Puppy</string>
     <string name="puppy_enabled">Surprise puppy</string>
-    <string name="puppy_enabled_detail">Playful when idle, concerned by calls or 5+ alerts, and angry below 15%% battery</string>
+    <string name="puppy_enabled_detail" formatted="false">Playful when idle, concerned by calls or 5+ alerts, and angry below 15% battery</string>
     <string name="appearance_window">Appearance window</string>
     <string name="minimum_wait">Minimum wait</string>
     <string name="maximum_wait">Maximum wait</string>
