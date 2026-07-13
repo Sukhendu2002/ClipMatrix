@@ -1,6 +1,7 @@
 package com.sukhendu.clipmatrix.glyph
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -9,7 +10,21 @@ class FaceStateTest {
     fun chargingOnlyInterruptsForAnActiveMilestone() {
         assertEquals(
             FaceState.CHARGING,
-            selectFace(charging = true, milestoneActive = true, musicPlaying = true),
+            selectFace(
+                charging = true,
+                milestoneActive = true,
+                musicPlaying = true,
+                notificationActive = true,
+            ),
+        )
+        assertEquals(
+            FaceState.NOTIFICATION,
+            selectFace(
+                charging = true,
+                milestoneActive = false,
+                musicPlaying = true,
+                notificationActive = true,
+            ),
         )
         assertEquals(
             FaceState.MUSIC,
@@ -38,9 +53,27 @@ class FaceStateTest {
     }
 
     @Test
-    fun suppliedTwelveFaceHasDigitsAndFiveSegmentBar() {
-        val pixels = minimalFacePixels(value = 12, barSegments = 5)
-        assertEquals(169, pixels.size)
-        assertEquals(23, pixels.count { it != 0 })
+    fun notificationFaceShowsOnlyAClearCenteredCount() {
+        val notification = notificationPixels(1)
+        assertEquals(8, notification.count { it != 0 })
+        assert(notification[4 * 13 + 6] != 0)
+        assert(notification.sliceArray(9 * 13 until 10 * 13).all { it == 0 })
+    }
+
+    @Test
+    fun chargingFaceFillsOnlyTheOuterLedsSymmetrically() {
+        val half = chargingPixels(50)
+        val eighty = chargingPixels(80)
+        val full = chargingPixels(100)
+        assertEquals(169, half.size)
+        assertEquals(half[78], half[90])
+        assertNotEquals(0, half[78])
+        assertEquals(0, half[65])
+        assertEquals(0, half[77])
+        assertEquals(eighty[15], eighty[23])
+        assertNotEquals(0, eighty[15])
+        assertEquals(0, eighty[16])
+        assertEquals(0, eighty[22])
+        assertNotEquals(0, full[6])
     }
 }

@@ -25,6 +25,7 @@ import com.nothing.ketchum.GlyphMatrixManager
 import com.nothing.ketchum.GlyphMatrixObject
 import com.nothing.ketchum.GlyphToy
 import com.sukhendu.clipmatrix.media.MusicState
+import com.sukhendu.clipmatrix.media.NotificationState
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -40,9 +41,35 @@ class ClipMatrixToyService : Service() {
     private var audioVisualizer: Visualizer? = null
     private var latestWaveform = ByteArray(0)
     private var lastWaveformRender = 0L
+    private var notificationUntil = 0L
+    private var displayNotificationCount = 0
 
     private val musicChanged: () -> Unit = {
         serviceHandler.post { updateMusicLoop() }
+    }
+    private val notificationChanged: (Int, Boolean) -> Unit = { count, interrupt ->
+        serviceHandler.post {
+            displayNotificationCount = count
+            if (count == 0) {
+                notificationUntil = 0
+                serviceHandler.removeCallbacks(returnFromNotification)
+            } else if (interrupt) {
+                notificationUntil = maxOf(
+                    System.currentTimeMillis() + NOTIFICATION_DURATION_MS,
+                    if (milestoneActive()) milestoneUntil + NOTIFICATION_DURATION_MS else 0,
+                )
+                serviceHandler.removeCallbacks(returnFromNotification)
+                serviceHandler.postDelayed(
+                    returnFromNotification,
+                    notificationUntil - System.currentTimeMillis(),
+                )
+            }
+            render()
+        }
+    }
+    private val returnFromNotification = Runnable {
+        notificationUntil = 0
+        render()
     }
     private val returnToClock = Runnable {
         milestoneUntil = 0
@@ -101,6 +128,7 @@ class ClipMatrixToyService : Service() {
 
     override fun onBind(intent: Intent): IBinder {
         MusicState.onChange = musicChanged
+        NotificationState.onChange = notificationChanged
         registerReceiver(
             batteryReceiver,
             IntentFilter().apply {
@@ -143,10 +171,16 @@ class ClipMatrixToyService : Service() {
         val matrixManager = manager ?: return
         if (!registered) return
 
-        val face = selectFace(charging, milestoneActive(), MusicState.playing)
+        val face = selectFace(
+            charging = charging,
+            milestoneActive = milestoneActive(),
+            musicPlaying = MusicState.playing,
+            notificationActive = notificationActive(),
+        )
         val frame = when (face) {
             FaceState.CLOCK -> clockFrame()
-            FaceState.CHARGING -> pixelFrame(minimalFacePixels(activeMilestone, (activeMilestone + 19) / 20))
+            FaceState.CHARGING -> pixelFrame(chargingPixels(activeMilestone), brightness = 220)
+            FaceState.NOTIFICATION -> pixelFrame(notificationPixels(displayNotificationCount), brightness = 220)
             FaceState.MUSIC -> pixelFrame(audioWaveformPixels(latestWaveform), brightness = 170)
         }
 
@@ -180,6 +214,9 @@ class ClipMatrixToyService : Service() {
 
     private fun milestoneActive() = activeMilestone > 0 && System.currentTimeMillis() < milestoneUntil
 
+    private fun notificationActive() =
+        displayNotificationCount > 0 && System.currentTimeMillis() < notificationUntil
+
     private fun updateMusicLoop() {
         if (MusicState.playing) startAudioCapture() else stopAudioCapture()
         render()
@@ -207,6 +244,7 @@ class ClipMatrixToyService : Service() {
                                     registered &&
                                     MusicState.playing &&
                                     !milestoneActive() &&
+                                    !notificationActive() &&
                                     now - lastWaveformRender >= MIN_WAVEFORM_FRAME_MS
                                 ) {
                                     lastWaveformRender = now
@@ -249,7 +287,9 @@ class ClipMatrixToyService : Service() {
 
     private fun cleanUp() {
         if (MusicState.onChange === musicChanged) MusicState.onChange = null
+        if (NotificationState.onChange === notificationChanged) NotificationState.onChange = null
         stopAudioCapture()
+        serviceHandler.removeCallbacks(returnFromNotification)
         serviceHandler.removeCallbacks(returnToClock)
         if (receiverRegistered) {
             unregisterReceiver(batteryReceiver)
@@ -266,6 +306,7 @@ class ClipMatrixToyService : Service() {
     private companion object {
         const val TAG = "ClipMatrixToy"
         const val MILESTONE_DURATION_MS = 60_000L
+        const val NOTIFICATION_DURATION_MS = 10_000L
         const val MIN_WAVEFORM_FRAME_MS = 100L
         val HOUR_24: DateTimeFormatter = DateTimeFormatter.ofPattern("HH")
         val HOUR_12: DateTimeFormatter = DateTimeFormatter.ofPattern("hh")

@@ -13,9 +13,22 @@
     <string name="full_detail" formatted="false">50%, 60%, then every 5% through full</string>
     <string name="music_face">MUSIC</string>
     <string name="music_detail">Real output waveform for YouTube Music and Spotify</string>
-    <string name="music_access_name">ClipMatrix music access</string>
+    <string name="notification_face">NOTIFICATIONS</string>
+    <string name="notification_detail">Ten-second counts from apps you choose</string>
+    <string name="music_access_name">ClipMatrix music and notification access</string>
     <string name="enable_music_access">ENABLE REAL AUDIO</string>
     <string name="music_access_hint">Allows low-quality waveform analysis only. ClipMatrix does not store audio.</string>
+    <string name="notification_alerts">Notification alerts</string>
+    <string name="notification_alerts_detail">Allow selected apps to interrupt the Glyph</string>
+    <string name="choose_notification_apps">CHOOSE NOTIFICATION APPS</string>
+    <string name="test_notification">TEST NOTIFICATION</string>
+    <string name="test_notification_sent">Test notification sent to Glyph</string>
+    <string name="test_notification_unavailable">Activate ClipMatrix first</string>
+    <string name="notification_apps">NOTIFICATION APPS</string>
+    <string name="notification_picker_detail">Choose which apps may interrupt the Glyph. Notification content is never displayed or stored.</string>
+    <string name="open_notification_access">OPEN NOTIFICATION ACCESS</string>
+    <string name="search_apps">Search apps</string>
+    <string name="back">BACK</string>
     <string name="activate_toy">ACTIVATE TOY</string>
     <string name="activation_hint">Opens Nothing Settings. Select ClipMatrix as your Always-on Glyph Toy.</string>
     <string name="activation_error_title">Nothing Glyph settings unavailable</string>

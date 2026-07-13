@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -32,6 +34,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,11 +47,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.sukhendu.clipmatrix.media.NotificationPreferences
+import com.sukhendu.clipmatrix.media.NotificationState
 import com.sukhendu.clipmatrix.ui.theme.ClipMatrixTheme
 
 class MainActivity : ComponentActivity() {
@@ -60,6 +66,7 @@ class MainActivity : ComponentActivity() {
                 ClipMatrixScreen(
                     onActivate = ::openToyManager,
                     onEnableMusic = ::openMusicAccess,
+                    onTestNotification = NotificationState::test,
                 )
             }
         }
@@ -85,13 +92,26 @@ class MainActivity : ComponentActivity() {
 private fun ClipMatrixScreen(
     onActivate: () -> Boolean,
     onEnableMusic: () -> Boolean,
+    onTestNotification: () -> Boolean,
 ) {
     var showActivationError by remember { mutableStateOf(false) }
+    var showNotificationPicker by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    var notificationsEnabled by remember {
+        mutableStateOf(NotificationPreferences.enabled(context))
+    }
     val audioPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) showActivationError = !onEnableMusic()
+    }
+
+    if (showNotificationPicker) {
+        NotificationPicker(
+            onBack = { showNotificationPicker = false },
+            onOpenAccess = { showActivationError = !onEnableMusic() },
+        )
+        return
     }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
@@ -139,6 +159,11 @@ private fun ClipMatrixScreen(
                     FaceRow("02", stringResource(R.string.charge_face), stringResource(R.string.charge_detail))
                     FaceRow("03", stringResource(R.string.full_face), stringResource(R.string.full_detail))
                     FaceRow("04", stringResource(R.string.music_face), stringResource(R.string.music_detail))
+                    FaceRow(
+                        "05",
+                        stringResource(R.string.notification_face),
+                        stringResource(R.string.notification_detail),
+                    )
                 }
             }
 
@@ -169,7 +194,67 @@ private fun ClipMatrixScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
-            Spacer(Modifier.height(4.dp))
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = notificationsEnabled,
+                            role = Role.Switch,
+                            onValueChange = {
+                                notificationsEnabled = it
+                                NotificationPreferences.setEnabled(context, it)
+                            },
+                        )
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.notification_alerts),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            stringResource(R.string.notification_alerts_detail),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(checked = notificationsEnabled, onCheckedChange = null)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = { showNotificationPicker = true },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+            ) {
+                Text(stringResource(R.string.choose_notification_apps), fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = {
+                    Toast.makeText(
+                        context,
+                        if (onTestNotification()) R.string.test_notification_sent
+                        else R.string.test_notification_unavailable,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+            ) {
+                Text(stringResource(R.string.test_notification), fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(12.dp))
             Button(
                 onClick = { showActivationError = !onActivate() },
                 colors = ButtonDefaults.buttonColors(
@@ -229,6 +314,7 @@ private fun ClipMatrixPreview() {
         ClipMatrixScreen(
             onActivate = { true },
             onEnableMusic = { true },
+            onTestNotification = { true },
         )
     }
 }
