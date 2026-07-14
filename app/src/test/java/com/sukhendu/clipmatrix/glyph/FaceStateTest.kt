@@ -145,11 +145,27 @@ class FaceStateTest {
     }
 
     @Test
-    fun notificationFaceShowsOnlyAClearCenteredCount() {
-        val notification = notificationPixels(1)
-        assertEquals(8, notification.count { it != 0 })
-        assert(notification[4 * 13 + 6] != 0)
-        assert(notification.sliceArray(9 * 13 until 10 * 13).all { it == 0 })
+    fun notificationFacesShowNumberOrFillWithoutBurst() {
+        val number = notificationPixels(NotificationFace.NUMBER, 7)
+        val fill = notificationPixels(NotificationFace.FILL, 7)
+        assertEquals(169, number.size)
+        assertEquals(169, fill.size)
+        assertNotEquals(number.toList(), fill.toList())
+        assertEquals(0, number[0])
+        assertEquals(0, fill[0])
+        assertNotEquals(0, number[4 * 13 + 5])
+        assertNotEquals(0, fill[12 * 13 + 6])
+
+        val fullFill = notificationPixels(NotificationFace.FILL, 20)
+        assertNotEquals(0, fullFill[6 * 13 + 1])
+        assertEquals(0, fullFill[3 * 13 + 6])
+        assertEquals(0, fullFill[6 * 13 + 2])
+        assertNotEquals(0, fullFill[4 * 13 + 3])
+
+        assertArrayEquals(
+            notificationPixels(NotificationFace.NUMBER, 100),
+            notificationPixels(NotificationFace.NUMBER, 150),
+        )
     }
 
     @Test

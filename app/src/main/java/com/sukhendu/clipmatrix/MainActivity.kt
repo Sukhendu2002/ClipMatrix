@@ -144,6 +144,7 @@ private fun ClipMatrixScreen(
     val clockValue = "${previewHour.toString().padStart(2, '0')}:${now.minute.toString().padStart(2, '0')}"
     val chargingFace = ClipMatrixPreferences.chargeFace(context)
     val musicFace = ClipMatrixPreferences.musicFace(context)
+    val notificationFace = ClipMatrixPreferences.notificationFace(context)
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
         Column(
@@ -244,8 +245,12 @@ private fun ClipMatrixScreen(
                 )
                 GlyphFaceCard(
                     title = stringResource(R.string.preview_alerts),
-                    value = 3.toString(),
-                    pixels = notificationPixels(3),
+                    value = if (notificationsEnabled) {
+                        stringResource(notificationFace.labelResource())
+                    } else {
+                        stringResource(R.string.off)
+                    },
+                    pixels = notificationPixels(notificationFace, 7),
                     onClick = { customizationSection = CustomizationSection.NOTIFICATIONS },
                     modifier = Modifier.weight(1f),
                 )

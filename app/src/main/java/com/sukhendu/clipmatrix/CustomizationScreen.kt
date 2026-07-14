@@ -39,8 +39,10 @@ import com.sukhendu.clipmatrix.glyph.ClipMatrixPreferences
 import com.sukhendu.clipmatrix.glyph.ClockFormat
 import com.sukhendu.clipmatrix.glyph.FaceState
 import com.sukhendu.clipmatrix.glyph.MusicFace
+import com.sukhendu.clipmatrix.glyph.NotificationFace
 import com.sukhendu.clipmatrix.glyph.chargingPixels
 import com.sukhendu.clipmatrix.glyph.musicPreviewPixels
+import com.sukhendu.clipmatrix.glyph.notificationPixels
 import kotlin.math.roundToInt
 
 internal enum class CustomizationSection {
@@ -79,6 +81,9 @@ internal fun CustomizationScreen(
     }
     var notificationBrightness by remember {
         mutableIntStateOf(ClipMatrixPreferences.notificationBrightness(context))
+    }
+    var notificationFace by remember {
+        mutableStateOf(ClipMatrixPreferences.notificationFace(context))
     }
     var musicEnabled by remember { mutableStateOf(ClipMatrixPreferences.musicEnabled(context)) }
     var musicApps by remember { mutableStateOf(ClipMatrixPreferences.musicApps(context)) }
@@ -390,6 +395,34 @@ internal fun CustomizationScreen(
             if (section.includes(CustomizationSection.NOTIFICATIONS)) {
                 item {
                     SettingsCard(stringResource(R.string.notification_settings)) {
+                    Text(stringResource(R.string.face_style), fontWeight = FontWeight.Medium)
+                    GlyphFacePreview(
+                        pixels = notificationPixels(notificationFace, 7),
+                        contentDescription = stringResource(
+                            R.string.face_preview_description,
+                            stringResource(R.string.notification_face),
+                            stringResource(notificationFace.labelResource()),
+                        ),
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .size(180.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        NotificationFace.entries.forEach { face ->
+                            FilterChip(
+                                selected = notificationFace == face,
+                                onClick = {
+                                    notificationFace = face
+                                    ClipMatrixPreferences.setNotificationFace(context, face)
+                                },
+                                label = { Text(stringResource(face.labelResource())) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                     SliderSetting(
                         title = stringResource(R.string.display_duration),
                         valueLabel = pluralStringResource(
@@ -660,6 +693,11 @@ internal fun MusicFace.labelResource() = when (this) {
     MusicFace.BARS -> R.string.music_bars
     MusicFace.WAVE -> R.string.music_wave
     MusicFace.BEAT -> R.string.music_beat
+}
+
+internal fun NotificationFace.labelResource() = when (this) {
+    NotificationFace.NUMBER -> R.string.notification_number
+    NotificationFace.FILL -> R.string.notification_fill
 }
 
 private fun Set<String>.toggle(value: String, enabled: Boolean) =

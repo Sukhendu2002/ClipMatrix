@@ -62,6 +62,8 @@
     <string name="animation_duration">Display duration</string>
     <string name="charge_milestones">Milestones</string>
     <string name="notification_settings">Notifications</string>
+    <string name="notification_number">Number</string>
+    <string name="notification_fill">Fill</string>
     <string name="display_duration">Display duration</string>
     <string name="music_settings">Music</string>
     <string name="music_visualizer">Music visualizer</string>

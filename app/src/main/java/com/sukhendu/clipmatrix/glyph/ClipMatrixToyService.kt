@@ -299,7 +299,10 @@ class ClipMatrixToyService : Service() {
                 brightness = ClipMatrixPreferences.chargeBrightness(this),
             )
             FaceState.NOTIFICATION -> pixelFrame(
-                notificationPixels(displayNotificationCount),
+                notificationPixels(
+                    ClipMatrixPreferences.notificationFace(this),
+                    displayNotificationCount,
+                ),
                 brightness = ClipMatrixPreferences.notificationBrightness(this),
             )
             FaceState.MUSIC -> pixelFrame(

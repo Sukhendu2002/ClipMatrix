@@ -16,6 +16,7 @@ internal object ClipMatrixPreferences {
     private const val LOW_BATTERY_THRESHOLD = "low_battery_threshold"
     private const val NOTIFICATION_DURATION = "notification_duration_seconds"
     private const val NOTIFICATION_BRIGHTNESS = "notification_brightness"
+    private const val NOTIFICATION_FACE = "notification_face"
     private const val MUSIC_ENABLED = "music_enabled"
     private const val MUSIC_APPS = "music_apps"
     private const val MUSIC_FACE = "music_face"
@@ -86,6 +87,15 @@ internal object ClipMatrixPreferences {
     fun notificationBrightness(context: Context) = prefs(context).getInt(NOTIFICATION_BRIGHTNESS, 220)
     fun setNotificationBrightness(context: Context, value: Int) =
         set(context, NOTIFICATION_BRIGHTNESS, value)
+
+    fun notificationFace(context: Context): NotificationFace = runCatching {
+        NotificationFace.valueOf(
+            prefs(context).getString(NOTIFICATION_FACE, null) ?: NotificationFace.NUMBER.name,
+        )
+    }.getOrDefault(NotificationFace.NUMBER)
+
+    fun setNotificationFace(context: Context, value: NotificationFace) =
+        set(context, NOTIFICATION_FACE, value.name)
 
     fun musicEnabled(context: Context) = prefs(context).getBoolean(MUSIC_ENABLED, true)
     fun setMusicEnabled(context: Context, value: Boolean) = set(context, MUSIC_ENABLED, value)

@@ -3,6 +3,7 @@ package com.sukhendu.clipmatrix.glyph
 internal enum class FaceState { CHARGING, NOTIFICATION, MUSIC, CLOCK }
 internal enum class ChargingFace { RING, GLOW, LIQUID, BATTERY, BOLT }
 internal enum class MusicFace { BARS, WAVE, BEAT }
+internal enum class NotificationFace { NUMBER, FILL }
 
 internal fun selectFace(
     charging: Boolean,
@@ -125,8 +126,22 @@ internal fun musicPreviewPixels(face: MusicFace = MusicFace.WAVE): IntArray = mu
         48.toByte(), 192.toByte(), 82.toByte(), 164.toByte(), 104.toByte(), 148.toByte(), 128.toByte()),
 )
 
-internal fun notificationPixels(count: Int): IntArray =
-    digitPixels(count.coerceIn(1, 99), y = 4, patterns = DIGITS)
+internal fun notificationPixels(face: NotificationFace, count: Int): IntArray {
+    val symbols = if (count > 99) "99+" else count.coerceAtLeast(0).toString()
+    val digits = digitTextPixels(symbols, y = 4, patterns = DIGITS)
+    if (face == NotificationFace.NUMBER) return digits
+
+    val target = (count.coerceIn(0, NOTIFICATION_FILL_CAP) * MATRIX_CELLS.size +
+        NOTIFICATION_FILL_CAP / 2) / NOTIFICATION_FILL_CAP
+    return bottomFillPixels(target, NOTIFICATION_FILL).apply {
+        val totalWidth = symbols.length * 3 + symbols.length - 1
+        val startX = (13 - totalWidth) / 2
+        for (row in 3..9) {
+            for (column in startX - 1..startX + totalWidth) this[row * 13 + column] = 0
+        }
+        digits.forEachIndexed { index, pixel -> if (pixel != 0) this[index] = WHITE }
+    }
+}
 
 internal fun chargingPixels(face: ChargingFace, level: Int): IntArray {
     val safeLevel = level.coerceIn(0, 100)
@@ -155,21 +170,25 @@ private fun chargingGlowPixels(level: Int) = IntArray(13 * 13).apply {
     }
 }
 
-private fun chargingLiquidPixels(level: Int) = IntArray(13 * 13).apply {
-    var remaining = roundedChargeCount(level, MATRIX_CELLS.size)
+private fun chargingLiquidPixels(level: Int) =
+    bottomFillPixels(roundedChargeCount(level, MATRIX_CELLS.size), CHARGE_LIQUID).apply {
+        digitPixels(level, y = 4, patterns = DIGITS).forEachIndexed { index, pixel ->
+            if (pixel != 0) this[index] = if (this[index] == 0) WHITE else 0
+        }
+    }
+
+private fun bottomFillPixels(target: Int, color: Int) = IntArray(13 * 13).apply {
+    var remaining = target
     for (row in 12 downTo 0) {
         val columns = MATRIX_MASK[row]
         if (remaining >= columns.count()) {
-            columns.forEach { this[row * 13 + it] = CHARGE_LIQUID }
+            columns.forEach { this[row * 13 + it] = color }
             remaining -= columns.count()
         } else if (remaining > 0) {
             val start = columns.first + (columns.count() - remaining) / 2
-            repeat(remaining) { this[row * 13 + start + it] = CHARGE_LIQUID }
+            repeat(remaining) { this[row * 13 + start + it] = color }
             remaining = 0
         }
-    }
-    digitPixels(level, y = 4, patterns = DIGITS).forEachIndexed { index, pixel ->
-        if (pixel != 0) this[index] = if (this[index] == 0) WHITE else 0
     }
 }
 
@@ -250,6 +269,8 @@ private const val DIM = -0xb9b9ba
 private const val CHARGE_GLOW = 0xff6e6e6e.toInt()
 private const val CHARGE_LIQUID = 0xffb4b4b4.toInt()
 private const val CHARGE_OUTLINE = 0xffc8c8c8.toInt()
+private const val NOTIFICATION_FILL_CAP = 20
+private const val NOTIFICATION_FILL = 0xff969696.toInt()
 private const val PUPPY_DIM = 0xffb4b4b4.toInt()
 private const val PUPPY_LOW = 0xff787878.toInt()
 private fun roundedChargeCount(level: Int, total: Int) = (level * total + 50) / 100
@@ -401,4 +422,5 @@ private val DIGITS = mapOf(
     '7' to listOf("111", "001", "001", "001", "001"),
     '8' to listOf("111", "101", "111", "101", "111"),
     '9' to listOf("111", "101", "111", "001", "111"),
+    '+' to listOf("010", "010", "111", "010", "010"),
 )
