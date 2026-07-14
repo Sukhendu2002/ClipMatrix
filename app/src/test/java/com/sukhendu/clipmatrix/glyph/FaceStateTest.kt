@@ -77,6 +77,37 @@ class FaceStateTest {
     }
 
     @Test
+    fun musicFaceOptionsProduceDistinctAudioReactivePatterns() {
+        val waveform = byteArrayOf(
+            128.toByte(), 156.toByte(), 86.toByte(), 188.toByte(), 72.toByte(),
+            174.toByte(), 48.toByte(), 192.toByte(), 82.toByte(), 164.toByte(),
+            104.toByte(), 148.toByte(), 128.toByte(),
+        )
+        val bars = musicPixels(MusicFace.BARS, waveform)
+        val wave = musicPixels(MusicFace.WAVE, waveform)
+        val beat = musicPixels(MusicFace.BEAT, waveform)
+
+        listOf(bars, wave, beat).forEach {
+            assertEquals(169, it.size)
+            assertEquals(0, it[0])
+            assertEquals(0, it[12])
+            assertEquals(0, it[12 * 13])
+            assertEquals(0, it.last())
+        }
+        assertNotEquals(bars.toList(), wave.toList())
+        assertNotEquals(wave.toList(), beat.toList())
+        assertNotEquals(bars.toList(), beat.toList())
+        assertNotEquals(0, bars[12 * 13 + 6])
+        assert(wave.sliceArray(6 * 13 until 7 * 13).all { it != 0 })
+        assertNotEquals(0, beat[6 * 13 + 6])
+
+        val silence = ByteArray(13) { 128.toByte() }
+        assertEquals(0, musicPixels(MusicFace.BARS, silence).count { it != 0 })
+        assertEquals(13, musicPixels(MusicFace.WAVE, silence).count { it != 0 })
+        assertEquals(1, musicPixels(MusicFace.BEAT, silence).count { it != 0 })
+    }
+
+    @Test
     fun clockPreviewContainsBothStackedRows() {
         val preview = clockPreviewPixels(hour = 9, minute = 5)
         assertEquals(169, preview.size)

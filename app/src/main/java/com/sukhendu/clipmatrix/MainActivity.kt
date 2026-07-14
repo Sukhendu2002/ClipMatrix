@@ -142,6 +142,7 @@ private fun ClipMatrixScreen(
     }
     val previewHour = if (use24Hour) now.hour else (now.hour % 12).let { if (it == 0) 12 else it }
     val clockValue = "${previewHour.toString().padStart(2, '0')}:${now.minute.toString().padStart(2, '0')}"
+    val musicFace = ClipMatrixPreferences.musicFace(context)
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
         Column(
@@ -248,11 +249,12 @@ private fun ClipMatrixScreen(
             ) {
                 GlyphFaceCard(
                     title = stringResource(R.string.music_face),
-                    value = stringResource(
-                        R.string.fps_value,
-                        ClipMatrixPreferences.musicFps(context),
-                    ),
-                    pixels = musicPreviewPixels(),
+                    value = if (ClipMatrixPreferences.musicEnabled(context)) {
+                        stringResource(musicFace.labelResource())
+                    } else {
+                        stringResource(R.string.off)
+                    },
+                    pixels = musicPreviewPixels(musicFace),
                     onClick = { customizationSection = CustomizationSection.MUSIC },
                     modifier = Modifier.weight(1f),
                 )

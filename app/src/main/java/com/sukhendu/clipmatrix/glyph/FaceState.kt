@@ -1,6 +1,7 @@
 package com.sukhendu.clipmatrix.glyph
 
 internal enum class FaceState { CHARGING, NOTIFICATION, MUSIC, CLOCK }
+internal enum class MusicFace { BARS, WAVE, BEAT }
 
 internal fun selectFace(
     charging: Boolean,
@@ -27,24 +28,29 @@ internal fun crossedMilestone(
     return milestones.sorted().lastOrNull { it in (maxOf(previous, lastShown) + 1)..current }
 }
 
-internal fun audioWaveformPixels(waveform: ByteArray): IntArray {
-    val heights = IntArray(13)
-    if (waveform.isNotEmpty()) {
-        heights.indices.forEach { x ->
-            val from = x * waveform.size / heights.size
-            val end = maxOf(from + 1, (x + 1) * waveform.size / heights.size)
-            var sum = 0.0
-            for (index in from until end) {
-                val sample = (waveform[index.coerceAtMost(waveform.lastIndex)].toInt() and 0xff) - 128
-                sum += sample * sample
-            }
-            val rms = kotlin.math.sqrt(sum / (end - from))
-            heights[x] = (rms / 18).toInt().coerceIn(0, MAX_WAVE_HEIGHT[x])
+internal fun musicPixels(face: MusicFace, waveform: ByteArray): IntArray = when (face) {
+    MusicFace.BARS -> audioBarsPixels(waveform)
+    MusicFace.WAVE -> audioWaveformPixels(waveform)
+    MusicFace.BEAT -> audioBeatPixels(waveform)
+}
+
+private fun audioBarsPixels(waveform: ByteArray): IntArray {
+    val pixels = IntArray(13 * 13)
+    waveformRms(waveform).forEachIndexed { x, rms ->
+        val maxHeight = MAX_WAVE_HEIGHT[x] * 2 + 1
+        val lit = (rms * maxHeight / AUDIO_FULL_SCALE).toInt().coerceIn(0, maxHeight)
+        repeat(lit) { offset ->
+            val y = 6 + MAX_WAVE_HEIGHT[x] - offset
+            pixels[y * 13 + x] = if (offset == lit - 1) WHITE else DIM
         }
     }
+    return pixels
+}
 
+internal fun audioWaveformPixels(waveform: ByteArray): IntArray {
     val pixels = IntArray(13 * 13)
-    heights.forEachIndexed { x, halfHeight ->
+    waveformRms(waveform).forEachIndexed { x, rms ->
+        val halfHeight = (rms / 18).toInt().coerceIn(0, MAX_WAVE_HEIGHT[x])
         pixels[6 * 13 + x] = WHITE
         repeat(halfHeight) { offset ->
             pixels[(5 - offset) * 13 + x] = WHITE
@@ -58,6 +64,42 @@ internal fun audioWaveformPixels(waveform: ByteArray): IntArray {
     return pixels
 }
 
+private fun audioBeatPixels(waveform: ByteArray): IntArray {
+    val levels = waveformRms(waveform)
+    val rms = kotlin.math.sqrt(levels.sumOf { it * it } / levels.size)
+    val radius = (rms / AUDIO_FULL_SCALE).coerceIn(0.0, 1.0) * MAX_BEAT_RADIUS
+    return IntArray(13 * 13).apply {
+        MAX_WAVE_HEIGHT.forEachIndexed { x, halfHeight ->
+            for (y in 6 - halfHeight..6 + halfHeight) {
+                val distance = kotlin.math.sqrt(
+                    ((x - 6) * (x - 6) + (y - 6) * (y - 6)).toDouble(),
+                )
+                this[y * 13 + x] = when {
+                    distance <= radius -> WHITE
+                    distance < radius + 1 -> DIM
+                    else -> 0
+                }
+            }
+        }
+    }
+}
+
+private fun waveformRms(waveform: ByteArray): DoubleArray {
+    val levels = DoubleArray(13)
+    if (waveform.isEmpty()) return levels
+    levels.indices.forEach { x ->
+        val from = x * waveform.size / levels.size
+        val end = maxOf(from + 1, (x + 1) * waveform.size / levels.size)
+        var sum = 0.0
+        for (index in from until end) {
+            val sample = (waveform[index.coerceAtMost(waveform.lastIndex)].toInt() and 0xff) - 128
+            sum += sample * sample
+        }
+        levels[x] = kotlin.math.sqrt(sum / (end - from))
+    }
+    return levels
+}
+
 internal fun clockPreviewPixels(hour: Int, minute: Int): IntArray =
     digitTextPixels(hour.coerceIn(0, 23).toString().padStart(2, '0'), y = 0, patterns = DIGITS).apply {
         val minutes = digitTextPixels(
@@ -68,7 +110,8 @@ internal fun clockPreviewPixels(hour: Int, minute: Int): IntArray =
         minutes.forEachIndexed { index, pixel -> if (pixel != 0) this[index] = pixel }
     }
 
-internal fun musicPreviewPixels(): IntArray = audioWaveformPixels(
+internal fun musicPreviewPixels(face: MusicFace = MusicFace.WAVE): IntArray = musicPixels(
+    face,
     byteArrayOf(128.toByte(), 156.toByte(), 86.toByte(), 188.toByte(), 72.toByte(), 174.toByte(),
         48.toByte(), 192.toByte(), 82.toByte(), 164.toByte(), 104.toByte(), 148.toByte(), 128.toByte()),
 )
@@ -148,6 +191,8 @@ private fun symmetricChargeLedCount(level: Int): Int {
     return if (desired - lower <= upper - desired) lower else upper
 }
 private val MAX_WAVE_HEIGHT = intArrayOf(2, 4, 5, 5, 6, 6, 6, 6, 6, 5, 5, 4, 2)
+private val MAX_BEAT_RADIUS = kotlin.math.sqrt(40.0)
+private const val AUDIO_FULL_SCALE = 96.0
 private const val WHITE = -0x1
 private const val DIM = -0xb9b9ba
 private const val PUPPY_DIM = 0xffb4b4b4.toInt()

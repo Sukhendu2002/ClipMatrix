@@ -15,6 +15,7 @@ internal object ClipMatrixPreferences {
     private const val NOTIFICATION_BRIGHTNESS = "notification_brightness"
     private const val MUSIC_ENABLED = "music_enabled"
     private const val MUSIC_APPS = "music_apps"
+    private const val MUSIC_FACE = "music_face"
     private const val MUSIC_FPS = "music_fps"
     private const val MUSIC_BRIGHTNESS = "music_brightness"
     private const val PUPPY_ENABLED = "puppy_enabled"
@@ -72,6 +73,12 @@ internal object ClipMatrixPreferences {
         prefs(context).getStringSet(MUSIC_APPS, DEFAULT_MUSIC_APPS).orEmpty().toSet()
 
     fun setMusicApps(context: Context, value: Set<String>) = set(context, MUSIC_APPS, value)
+
+    fun musicFace(context: Context): MusicFace = runCatching {
+        MusicFace.valueOf(prefs(context).getString(MUSIC_FACE, null) ?: MusicFace.WAVE.name)
+    }.getOrDefault(MusicFace.WAVE)
+
+    fun setMusicFace(context: Context, value: MusicFace) = set(context, MUSIC_FACE, value.name)
 
     fun musicFps(context: Context) = prefs(context).getInt(MUSIC_FPS, 10)
     fun setMusicFps(context: Context, value: Int) = set(context, MUSIC_FPS, value)

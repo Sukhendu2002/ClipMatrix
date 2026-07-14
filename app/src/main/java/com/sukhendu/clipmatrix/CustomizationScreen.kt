@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Card
@@ -36,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import com.sukhendu.clipmatrix.glyph.ClipMatrixPreferences
 import com.sukhendu.clipmatrix.glyph.ClockFormat
 import com.sukhendu.clipmatrix.glyph.FaceState
+import com.sukhendu.clipmatrix.glyph.MusicFace
+import com.sukhendu.clipmatrix.glyph.musicPreviewPixels
 import kotlin.math.roundToInt
 
 internal enum class CustomizationSection {
@@ -70,6 +73,7 @@ internal fun CustomizationScreen(
     }
     var musicEnabled by remember { mutableStateOf(ClipMatrixPreferences.musicEnabled(context)) }
     var musicApps by remember { mutableStateOf(ClipMatrixPreferences.musicApps(context)) }
+    var musicFace by remember { mutableStateOf(ClipMatrixPreferences.musicFace(context)) }
     var musicFps by remember { mutableIntStateOf(ClipMatrixPreferences.musicFps(context)) }
     var musicBrightness by remember { mutableIntStateOf(ClipMatrixPreferences.musicBrightness(context)) }
     var puppyEnabled by remember { mutableStateOf(ClipMatrixPreferences.puppyEnabled(context)) }
@@ -367,6 +371,35 @@ internal fun CustomizationScreen(
                             ClipMatrixPreferences.setMusicEnabled(context, it)
                         },
                     )
+                    Text(stringResource(R.string.music_face_style), fontWeight = FontWeight.Medium)
+                    GlyphFacePreview(
+                        pixels = musicPreviewPixels(musicFace),
+                        contentDescription = stringResource(
+                            R.string.face_preview_description,
+                            stringResource(R.string.music_face),
+                            stringResource(musicFace.labelResource()),
+                        ),
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .size(180.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MusicFace.entries.forEach { face ->
+                            FilterChip(
+                                selected = musicFace == face,
+                                onClick = {
+                                    musicFace = face
+                                    ClipMatrixPreferences.setMusicFace(context, face)
+                                },
+                                label = { Text(stringResource(face.labelResource())) },
+                                enabled = musicEnabled,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                     ToggleSetting(
                         title = stringResource(R.string.youtube_music),
                         detail = stringResource(R.string.music_source),
@@ -548,6 +581,12 @@ private fun faceLabel(face: FaceState) = stringResource(
         FaceState.CLOCK -> R.string.clock_face
     },
 )
+
+internal fun MusicFace.labelResource() = when (this) {
+    MusicFace.BARS -> R.string.music_bars
+    MusicFace.WAVE -> R.string.music_wave
+    MusicFace.BEAT -> R.string.music_beat
+}
 
 private fun Set<String>.toggle(value: String, enabled: Boolean) =
     if (enabled) this + value else this - value

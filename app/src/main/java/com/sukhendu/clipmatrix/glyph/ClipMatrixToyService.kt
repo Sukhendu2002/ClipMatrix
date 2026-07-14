@@ -290,7 +290,7 @@ class ClipMatrixToyService : Service() {
                 brightness = ClipMatrixPreferences.notificationBrightness(this),
             )
             FaceState.MUSIC -> pixelFrame(
-                audioWaveformPixels(latestWaveform),
+                musicPixels(ClipMatrixPreferences.musicFace(this), latestWaveform),
                 brightness = ClipMatrixPreferences.musicBrightness(this),
             )
         }

@@ -78,7 +78,7 @@ internal fun GlyphFaceCard(
 }
 
 @Composable
-private fun GlyphFacePreview(
+internal fun GlyphFacePreview(
     pixels: IntArray,
     contentDescription: String,
     modifier: Modifier = Modifier,

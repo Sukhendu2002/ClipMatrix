@@ -57,6 +57,10 @@
     <string name="music_settings">Music</string>
     <string name="music_visualizer">Music visualizer</string>
     <string name="music_visualizer_detail">Use captured output audio while selected players are active</string>
+    <string name="music_face_style">Face style</string>
+    <string name="music_bars">Bars</string>
+    <string name="music_wave">Wave</string>
+    <string name="music_beat">Beat</string>
     <string name="youtube_music">YouTube Music</string>
     <string name="spotify">Spotify</string>
     <string name="music_source">Playback source</string>
