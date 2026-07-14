@@ -38,8 +38,23 @@ import com.sukhendu.clipmatrix.glyph.ClockFormat
 import com.sukhendu.clipmatrix.glyph.FaceState
 import kotlin.math.roundToInt
 
+internal enum class CustomizationSection {
+    ALL,
+    PUPPY,
+    CLOCK,
+    CHARGING,
+    NOTIFICATIONS,
+    MUSIC,
+}
+
+internal fun CustomizationSection.includes(section: CustomizationSection) =
+    this == CustomizationSection.ALL || this == section
+
 @Composable
-internal fun CustomizationScreen(onBack: () -> Unit) {
+internal fun CustomizationScreen(
+    section: CustomizationSection,
+    onBack: () -> Unit,
+) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     var clockFormat by remember { mutableStateOf(ClipMatrixPreferences.clockFormat(context)) }
@@ -93,7 +108,14 @@ internal fun CustomizationScreen(onBack: () -> Unit) {
                 ) {
                     TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
                     Text(
-                        stringResource(R.string.customize_title),
+                        if (section == CustomizationSection.ALL) {
+                            stringResource(R.string.customize_title)
+                        } else {
+                            stringResource(
+                                R.string.face_settings_title,
+                                customizationSectionLabel(section),
+                            )
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(start = 8.dp),
                     )
@@ -105,8 +127,9 @@ internal fun CustomizationScreen(onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            item {
-                SettingsCard(stringResource(R.string.puppy_settings)) {
+            if (section.includes(CustomizationSection.PUPPY)) {
+                item {
+                    SettingsCard(stringResource(R.string.puppy_settings)) {
                     ToggleSetting(
                         title = stringResource(R.string.puppy_enabled),
                         detail = stringResource(R.string.puppy_enabled_detail),
@@ -193,10 +216,12 @@ internal fun CustomizationScreen(onBack: () -> Unit) {
                             ClipMatrixPreferences.setPuppyBrightness(context, puppyBrightness)
                         },
                     )
+                    }
                 }
             }
-            item {
-                SettingsCard(stringResource(R.string.clock_settings)) {
+            if (section.includes(CustomizationSection.CLOCK)) {
+                item {
+                    SettingsCard(stringResource(R.string.clock_settings)) {
                     Text(stringResource(R.string.clock_format), fontWeight = FontWeight.Medium)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -223,10 +248,12 @@ internal fun CustomizationScreen(onBack: () -> Unit) {
                             )
                         }
                     }
+                    }
                 }
             }
-            item {
-                SettingsCard(stringResource(R.string.charging_settings)) {
+            if (section.includes(CustomizationSection.CHARGING)) {
+                item {
+                    SettingsCard(stringResource(R.string.charging_settings)) {
                     ToggleSetting(
                         title = stringResource(R.string.charging_alerts),
                         detail = stringResource(R.string.charging_alerts_detail),
@@ -287,10 +314,12 @@ internal fun CustomizationScreen(onBack: () -> Unit) {
                             }
                         }
                     }
+                    }
                 }
             }
-            item {
-                SettingsCard(stringResource(R.string.notification_settings)) {
+            if (section.includes(CustomizationSection.NOTIFICATIONS)) {
+                item {
+                    SettingsCard(stringResource(R.string.notification_settings)) {
                     SliderSetting(
                         title = stringResource(R.string.display_duration),
                         valueLabel = pluralStringResource(
@@ -323,10 +352,12 @@ internal fun CustomizationScreen(onBack: () -> Unit) {
                             )
                         },
                     )
+                    }
                 }
             }
-            item {
-                SettingsCard(stringResource(R.string.music_settings)) {
+            if (section.includes(CustomizationSection.MUSIC)) {
+                item {
+                    SettingsCard(stringResource(R.string.music_settings)) {
                     ToggleSetting(
                         title = stringResource(R.string.music_visualizer),
                         detail = stringResource(R.string.music_visualizer_detail),
@@ -376,10 +407,12 @@ internal fun CustomizationScreen(onBack: () -> Unit) {
                             ClipMatrixPreferences.setMusicBrightness(context, musicBrightness)
                         },
                     )
+                    }
                 }
             }
-            item {
-                SettingsCard(stringResource(R.string.priority_settings)) {
+            if (section == CustomizationSection.ALL) {
+                item {
+                    SettingsCard(stringResource(R.string.priority_settings)) {
                     Text(
                         stringResource(R.string.priority_detail),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -415,11 +448,24 @@ internal fun CustomizationScreen(onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun customizationSectionLabel(section: CustomizationSection) = stringResource(
+    when (section) {
+        CustomizationSection.PUPPY -> R.string.puppy_face
+        CustomizationSection.CLOCK -> R.string.clock_face
+        CustomizationSection.CHARGING -> R.string.charge_face
+        CustomizationSection.NOTIFICATIONS -> R.string.notification_face
+        CustomizationSection.MUSIC -> R.string.music_face
+        CustomizationSection.ALL -> R.string.customize_title
+    },
+)
 
 @Composable
 private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {

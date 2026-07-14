@@ -67,6 +67,12 @@ internal fun GlyphFaceCard(
                     .fillMaxWidth()
                     .aspectRatio(1f),
             )
+            Text(
+                text = stringResource(R.string.customize_face),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.align(Alignment.End),
+            )
         }
     }
 }

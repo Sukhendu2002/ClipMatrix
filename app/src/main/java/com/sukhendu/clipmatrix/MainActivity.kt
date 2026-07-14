@@ -106,7 +106,9 @@ private fun ClipMatrixScreen(
 ) {
     var showActivationError by rememberSaveable { mutableStateOf(false) }
     var showNotificationPicker by rememberSaveable { mutableStateOf(false) }
-    var showCustomization by rememberSaveable { mutableStateOf(false) }
+    var customizationSection by rememberSaveable {
+        mutableStateOf<CustomizationSection?>(null)
+    }
     val context = LocalContext.current
     var notificationsEnabled by remember {
         mutableStateOf(NotificationPreferences.enabled(context))
@@ -124,8 +126,11 @@ private fun ClipMatrixScreen(
         )
         return
     }
-    if (showCustomization) {
-        CustomizationScreen(onBack = { showCustomization = false })
+    customizationSection?.let { section ->
+        CustomizationScreen(
+            section = section,
+            onBack = { customizationSection = null },
+        )
         return
     }
 
@@ -205,14 +210,14 @@ private fun ClipMatrixScreen(
                         stringResource(R.string.off)
                     },
                     pixels = puppyPixels(0),
-                    onClick = { showCustomization = true },
+                    onClick = { customizationSection = CustomizationSection.PUPPY },
                     modifier = Modifier.weight(1f),
                 )
                 GlyphFaceCard(
                     title = stringResource(R.string.clock_face),
                     value = clockValue,
                     pixels = clockPreviewPixels(previewHour, now.minute),
-                    onClick = { showCustomization = true },
+                    onClick = { customizationSection = CustomizationSection.CLOCK },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -225,14 +230,14 @@ private fun ClipMatrixScreen(
                     title = stringResource(R.string.preview_charge),
                     value = stringResource(R.string.percent_value, 80),
                     pixels = chargingPixels(80),
-                    onClick = { showCustomization = true },
+                    onClick = { customizationSection = CustomizationSection.CHARGING },
                     modifier = Modifier.weight(1f),
                 )
                 GlyphFaceCard(
                     title = stringResource(R.string.preview_alerts),
                     value = 3.toString(),
                     pixels = notificationPixels(3),
-                    onClick = { showCustomization = true },
+                    onClick = { customizationSection = CustomizationSection.NOTIFICATIONS },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -248,7 +253,7 @@ private fun ClipMatrixScreen(
                         ClipMatrixPreferences.musicFps(context),
                     ),
                     pixels = musicPreviewPixels(),
-                    onClick = { showCustomization = true },
+                    onClick = { customizationSection = CustomizationSection.MUSIC },
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.weight(1f))
@@ -256,7 +261,7 @@ private fun ClipMatrixScreen(
 
             Spacer(Modifier.height(16.dp))
             OutlinedButton(
-                onClick = { showCustomization = true },
+                onClick = { customizationSection = CustomizationSection.ALL },
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
