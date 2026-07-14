@@ -1,6 +1,7 @@
 package com.sukhendu.clipmatrix.glyph
 
 internal enum class FaceState { CHARGING, NOTIFICATION, MUSIC, CLOCK }
+internal enum class ChargingFace { RING, GLOW, LIQUID, BATTERY, BOLT }
 internal enum class MusicFace { BARS, WAVE, BEAT }
 
 internal fun selectFace(
@@ -27,6 +28,14 @@ internal fun crossedMilestone(
     if (previous < 0 || current <= previous) return null
     return milestones.sorted().lastOrNull { it in (maxOf(previous, lastShown) + 1)..current }
 }
+
+internal fun shouldShowLowBatteryAlert(
+    level: Int,
+    charging: Boolean,
+    enabled: Boolean,
+    threshold: Int,
+    alreadyShown: Boolean,
+) = enabled && !charging && !alreadyShown && level in 0..threshold
 
 internal fun musicPixels(face: MusicFace, waveform: ByteArray): IntArray = when (face) {
     MusicFace.BARS -> audioBarsPixels(waveform)
@@ -119,17 +128,72 @@ internal fun musicPreviewPixels(face: MusicFace = MusicFace.WAVE): IntArray = mu
 internal fun notificationPixels(count: Int): IntArray =
     digitPixels(count.coerceIn(1, 99), y = 4, patterns = DIGITS)
 
-internal fun chargingPixels(level: Int): IntArray {
+internal fun chargingPixels(face: ChargingFace, level: Int): IntArray {
     val safeLevel = level.coerceIn(0, 100)
-    return (if (safeLevel == 100) fullChargeDigits() else digitPixels(safeLevel, y = 4, patterns = DIGITS))
-        .apply {
-            if (safeLevel > 0) this[CHARGE_BOTTOM_CENTER] = WHITE
-            val litCount = symmetricChargeLedCount(safeLevel)
-            repeat((litCount - 1).coerceAtLeast(0).coerceAtMost(CHARGE_RING_PAIRS.size)) {
-                this[CHARGE_RING_PAIRS[it]] = WHITE
-            }
-            if (litCount == CHARGE_LED_COUNT) this[CHARGE_TOP_CENTER] = WHITE
+    return when (face) {
+        ChargingFace.RING -> chargingRingPixels(safeLevel)
+        ChargingFace.GLOW -> chargingGlowPixels(safeLevel)
+        ChargingFace.LIQUID -> chargingLiquidPixels(safeLevel)
+        ChargingFace.BATTERY -> chargingBatteryPixels(safeLevel)
+        ChargingFace.BOLT -> chargingBoltPixels(safeLevel)
+    }
+}
+
+private fun chargingRingPixels(level: Int) = digitPixels(level, y = 4, patterns = DIGITS).apply {
+    CHARGE_BOUNDARY.take(roundedChargeCount(level, CHARGE_BOUNDARY.size)).forEach {
+        this[it] = WHITE
+    }
+}
+
+private fun chargingGlowPixels(level: Int) = IntArray(13 * 13).apply {
+    val sweep = level * Math.PI * 2 / 100
+    MATRIX_CELLS.forEach { index ->
+        if (chargeAngle(index) <= sweep) this[index] = CHARGE_GLOW
+    }
+    digitPixels(level, y = 4, patterns = DIGITS).forEachIndexed { index, pixel ->
+        if (pixel != 0) this[index] = WHITE
+    }
+}
+
+private fun chargingLiquidPixels(level: Int) = IntArray(13 * 13).apply {
+    var remaining = roundedChargeCount(level, MATRIX_CELLS.size)
+    for (row in 12 downTo 0) {
+        val columns = MATRIX_MASK[row]
+        if (remaining >= columns.count()) {
+            columns.forEach { this[row * 13 + it] = CHARGE_LIQUID }
+            remaining -= columns.count()
+        } else if (remaining > 0) {
+            val start = columns.first + (columns.count() - remaining) / 2
+            repeat(remaining) { this[row * 13 + start + it] = CHARGE_LIQUID }
+            remaining = 0
         }
+    }
+    digitPixels(level, y = 4, patterns = DIGITS).forEachIndexed { index, pixel ->
+        if (pixel != 0) this[index] = if (this[index] == 0) WHITE else 0
+    }
+}
+
+private fun chargingBatteryPixels(level: Int) = IntArray(13 * 13).apply {
+    for (column in 3..9) {
+        this[1 * 13 + column] = CHARGE_OUTLINE
+        this[11 * 13 + column] = CHARGE_OUTLINE
+    }
+    for (row in 2..10) {
+        this[row * 13 + 3] = CHARGE_OUTLINE
+        this[row * 13 + 9] = CHARGE_OUTLINE
+    }
+    for (column in 5..7) this[column] = CHARGE_OUTLINE
+
+    var remaining = roundedChargeCount(level, 45)
+    for (row in 10 downTo 2) {
+        val count = minOf(remaining, 5)
+        repeat(count) { this[row * 13 + 4 + it] = WHITE }
+        remaining -= count
+    }
+}
+
+private fun chargingBoltPixels(level: Int) = digitPixels(level, y = 4, patterns = DIGITS).apply {
+    CHARGE_BOLT.forEach { this[it] = WHITE }
 }
 
 internal enum class PuppyMood { PLAYFUL, CONCERNED, ANGRY }
@@ -140,13 +204,6 @@ internal fun puppyPixels(mood: PuppyMood, frame: Int): IntArray =
     PUPPY_ANIMATIONS.getValue(mood).let { it[frame.coerceIn(it.indices)] }
 
 internal fun puppyFrameCount(mood: PuppyMood) = PUPPY_ANIMATIONS.getValue(mood).size
-
-private fun fullChargeDigits() = IntArray(13 * 13).apply {
-    listOf("..#.###.###..", "..#.#.#.#.#..", "..#.#.#.#.#..", "..#.#.#.#.#..", "..#.###.###..")
-        .forEachIndexed { y, row ->
-            row.forEachIndexed { x, pixel -> if (pixel == '#') this[(y + 4) * 13 + x] = WHITE }
-        }
-}
 
 private fun digitPixels(value: Int, y: Int, patterns: Map<Char, List<String>>): IntArray =
     digitTextPixels(value.toString(), y, patterns)
@@ -167,36 +224,46 @@ private fun digitTextPixels(text: String, y: Int, patterns: Map<Char, List<Strin
 internal val DEFAULT_CHARGE_MILESTONES = setOf(50, 60, 65, 70, 75, 80, 85, 90, 95, 100)
 internal val DEFAULT_FACE_PRIORITY =
     listOf(FaceState.CHARGING, FaceState.NOTIFICATION, FaceState.MUSIC)
-private const val CHARGE_BOTTOM_CENTER = 162
-private const val CHARGE_TOP_CENTER = 6
-private const val CHARGE_LED_COUNT = 32
-private val CHARGE_RING_PAIRS = intArrayOf(
-    161, 163, 160, 164,
-    146, 152, 131, 141,
-    118, 128, 104, 116,
-    91, 103, 78, 90,
-    65, 77, 52, 64,
-    40, 50, 27, 37,
-    16, 22, 4, 8,
-    5, 7,
+private val MATRIX_MASK = arrayOf(
+    4..8, 2..10, 1..11, 1..11, 0..12, 0..12, 0..12,
+    0..12, 0..12, 1..11, 1..11, 2..10, 4..8,
 )
-
-private fun symmetricChargeLedCount(level: Int): Int {
-    if (level <= 0) return 0
-    if (level >= 100) return CHARGE_LED_COUNT
-    val desired = CHARGE_LED_COUNT * level / 100.0
-    val floor = kotlin.math.floor(desired).toInt()
-    val lower = (if (floor % 2 == 0) floor - 1 else floor).coerceAtLeast(1)
-    val upper = (lower + 2).coerceAtMost(CHARGE_LED_COUNT - 1)
-    return if (desired - lower <= upper - desired) lower else upper
+private val MATRIX_CELLS = buildList {
+    MATRIX_MASK.forEachIndexed { row, columns ->
+        columns.forEach { column -> add(row * 13 + column) }
+    }
 }
+private val CHARGE_BOUNDARY = MATRIX_CELLS
+    .filter { index ->
+        val row = index / 13
+        val column = index % 13
+        !inMatrix(row - 1, column) || !inMatrix(row + 1, column) ||
+            !inMatrix(row, column - 1) || !inMatrix(row, column + 1)
+    }
+    .sortedBy(::chargeAngle)
+private val CHARGE_BOLT = intArrayOf(6, 7, 18, 19, 32, 33, 44, 45)
 private val MAX_WAVE_HEIGHT = intArrayOf(2, 4, 5, 5, 6, 6, 6, 6, 6, 5, 5, 4, 2)
 private val MAX_BEAT_RADIUS = kotlin.math.sqrt(40.0)
 private const val AUDIO_FULL_SCALE = 96.0
 private const val WHITE = -0x1
 private const val DIM = -0xb9b9ba
+private const val CHARGE_GLOW = 0xff6e6e6e.toInt()
+private const val CHARGE_LIQUID = 0xffb4b4b4.toInt()
+private const val CHARGE_OUTLINE = 0xffc8c8c8.toInt()
 private const val PUPPY_DIM = 0xffb4b4b4.toInt()
 private const val PUPPY_LOW = 0xff787878.toInt()
+private fun roundedChargeCount(level: Int, total: Int) = (level * total + 50) / 100
+
+private fun inMatrix(row: Int, column: Int) =
+    row in MATRIX_MASK.indices && column in MATRIX_MASK[row]
+
+private fun chargeAngle(index: Int): Double {
+    val row = index / 13
+    val column = index % 13
+    val angle = kotlin.math.atan2((column - 6).toDouble(), (6 - row).toDouble())
+    return if (angle < 0) angle + Math.PI * 2 else angle
+}
+
 private val PUPPY_FRAMES = arrayOf(
     sparsePixels(
         intArrayOf(54, 55, 61, 62, 66, 68, 69, 73, 75, 76, 79, 80, 81, 82, 86, 87, 88, 89, 93, 94, 100, 101),

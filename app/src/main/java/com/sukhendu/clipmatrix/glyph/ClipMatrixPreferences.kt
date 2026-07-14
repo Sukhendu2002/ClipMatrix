@@ -11,6 +11,9 @@ internal object ClipMatrixPreferences {
     private const val CHARGE_DURATION = "charge_duration_seconds"
     private const val CHARGE_MILESTONES = "charge_milestones"
     private const val CHARGE_BRIGHTNESS = "charge_brightness"
+    private const val CHARGE_FACE = "charge_face"
+    private const val LOW_BATTERY_ALERT_ENABLED = "low_battery_alert_enabled"
+    private const val LOW_BATTERY_THRESHOLD = "low_battery_threshold"
     private const val NOTIFICATION_DURATION = "notification_duration_seconds"
     private const val NOTIFICATION_BRIGHTNESS = "notification_brightness"
     private const val MUSIC_ENABLED = "music_enabled"
@@ -57,6 +60,24 @@ internal object ClipMatrixPreferences {
 
     fun chargeBrightness(context: Context) = prefs(context).getInt(CHARGE_BRIGHTNESS, 220)
     fun setChargeBrightness(context: Context, value: Int) = set(context, CHARGE_BRIGHTNESS, value)
+
+    fun chargeFace(context: Context): ChargingFace = runCatching {
+        ChargingFace.valueOf(prefs(context).getString(CHARGE_FACE, null) ?: ChargingFace.RING.name)
+    }.getOrDefault(ChargingFace.RING)
+
+    fun setChargeFace(context: Context, value: ChargingFace) = set(context, CHARGE_FACE, value.name)
+
+    fun lowBatteryAlertEnabled(context: Context) =
+        prefs(context).getBoolean(LOW_BATTERY_ALERT_ENABLED, false)
+
+    fun setLowBatteryAlertEnabled(context: Context, value: Boolean) =
+        set(context, LOW_BATTERY_ALERT_ENABLED, value)
+
+    fun lowBatteryThreshold(context: Context) =
+        prefs(context).getInt(LOW_BATTERY_THRESHOLD, 20).coerceIn(5, 50)
+
+    fun setLowBatteryThreshold(context: Context, value: Int) =
+        set(context, LOW_BATTERY_THRESHOLD, value.coerceIn(5, 50))
 
     fun notificationDurationSeconds(context: Context) = prefs(context).getInt(NOTIFICATION_DURATION, 10)
     fun setNotificationDurationSeconds(context: Context, value: Int) =

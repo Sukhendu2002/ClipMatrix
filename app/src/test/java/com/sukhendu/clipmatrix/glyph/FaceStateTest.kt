@@ -67,6 +67,35 @@ class FaceStateTest {
     }
 
     @Test
+    fun lowBatteryAlertTriggersOnceOnlyWhileDischargingBelowThreshold() {
+        assert(
+            shouldShowLowBatteryAlert(
+                level = 20,
+                charging = false,
+                enabled = true,
+                threshold = 20,
+                alreadyShown = false,
+            ),
+        )
+        assertEquals(
+            false,
+            shouldShowLowBatteryAlert(21, charging = false, enabled = true, threshold = 20, alreadyShown = false),
+        )
+        assertEquals(
+            false,
+            shouldShowLowBatteryAlert(20, charging = true, enabled = true, threshold = 20, alreadyShown = false),
+        )
+        assertEquals(
+            false,
+            shouldShowLowBatteryAlert(20, charging = false, enabled = false, threshold = 20, alreadyShown = false),
+        )
+        assertEquals(
+            false,
+            shouldShowLowBatteryAlert(20, charging = false, enabled = true, threshold = 20, alreadyShown = true),
+        )
+    }
+
+    @Test
     fun visualizerUsesCapturedWaveformAmplitude() {
         val silence = audioWaveformPixels(ByteArray(128) { 128.toByte() })
         val loud = audioWaveformPixels(ByteArray(128) { if (it % 2 == 0) 0 else 255.toByte() })
@@ -124,28 +153,40 @@ class FaceStateTest {
     }
 
     @Test
-    fun chargingFaceFillsOnlyTheOuterLedsSymmetrically() {
-        val half = chargingPixels(50)
-        val eighty = chargingPixels(80)
-        val full = chargingPixels(100)
-        assertEquals(169, half.size)
-        assertEquals(half[91], half[103])
-        assertNotEquals(0, half[91])
-        assertEquals(0, half[78])
-        assertEquals(0, half[90])
-        assertEquals(eighty[27], eighty[37])
-        assertNotEquals(0, eighty[27])
-        assertEquals(0, eighty[16])
-        assertEquals(0, eighty[22])
-        assertEquals(0, full[15])
-        assertEquals(0, full[23])
-        assertEquals(0, full[145])
-        assertEquals(0, full[153])
-        assertNotEquals(0, full[6])
-        assertEquals(0, full[4 * 13 + 1])
-        assertEquals(0, full[4 * 13 + 3])
-        assertEquals(0, full[4 * 13 + 7])
-        assertEquals(0, full[4 * 13 + 11])
+    fun chargingFaceOptionsProduceDistinctLevelAwarePatterns() {
+        val frames = ChargingFace.entries.associateWith { chargingPixels(it, 68) }
+
+        frames.values.forEach {
+            assertEquals(169, it.size)
+            assertEquals(0, it[0])
+            assertEquals(0, it[12])
+            assertEquals(0, it[12 * 13])
+            assertEquals(0, it.last())
+        }
+        assertEquals(ChargingFace.entries.size, frames.values.map(IntArray::toList).toSet().size)
+
+        val ring = frames.getValue(ChargingFace.RING)
+        val glow = frames.getValue(ChargingFace.GLOW)
+        val liquid = frames.getValue(ChargingFace.LIQUID)
+        val battery = frames.getValue(ChargingFace.BATTERY)
+        val bolt = frames.getValue(ChargingFace.BOLT)
+        assertNotEquals(0, ring[6])
+        assertNotEquals(0, glow[6 * 13 + 12])
+        assertEquals(0, glow[6 * 13])
+        assertNotEquals(0, liquid[12 * 13 + 6])
+        assertEquals(0, liquid[6])
+        assertNotEquals(0, battery[6])
+        assertNotEquals(0, battery[10 * 13 + 6])
+        assertNotEquals(0, bolt[18])
+
+        assertArrayEquals(
+            chargingPixels(ChargingFace.RING, 0),
+            chargingPixels(ChargingFace.RING, -1),
+        )
+        assertArrayEquals(
+            chargingPixels(ChargingFace.LIQUID, 100),
+            chargingPixels(ChargingFace.LIQUID, 101),
+        )
     }
 
     @Test

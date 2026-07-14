@@ -40,6 +40,9 @@ class ClipMatrixToyService : Service() {
     private var lastMilestone = 0
     private var activeMilestone = 0
     private var milestoneUntil = 0L
+    private var lowBatteryAlertLevel = -1
+    private var lowBatteryAlertUntil = 0L
+    private var lowBatteryAlertShown = false
     private var audioVisualizer: Visualizer? = null
     private var latestWaveform = ByteArray(0)
     private var lastWaveformRender = 0L
@@ -85,6 +88,7 @@ class ClipMatrixToyService : Service() {
                 activeMilestone = 0
                 serviceHandler.removeCallbacks(returnToClock)
             }
+            updateLowBatteryAlert()
             if (!ClipMatrixPreferences.puppyEnabled(this@ClipMatrixToyService) || puppyFrame < 0) {
                 schedulePuppy()
             }
@@ -104,8 +108,8 @@ class ClipMatrixToyService : Service() {
                 ) * 1_000L
                 notificationUntil = maxOf(
                     System.currentTimeMillis() + duration,
-                    if (milestoneActive() && chargingOutranksNotifications()) {
-                        milestoneUntil + duration
+                    if (chargeAlertActive() && chargingOutranksNotifications()) {
+                        maxOf(milestoneUntil, lowBatteryAlertUntil) + duration
                     } else {
                         0
                     },
@@ -140,6 +144,11 @@ class ClipMatrixToyService : Service() {
     private val returnToClock = Runnable {
         milestoneUntil = 0
         activeMilestone = 0
+        render()
+    }
+    private val returnFromLowBatteryAlert = Runnable {
+        lowBatteryAlertLevel = -1
+        lowBatteryAlertUntil = 0
         render()
     }
 
@@ -182,6 +191,7 @@ class ClipMatrixToyService : Service() {
                 }
             }
 
+            updateLowBatteryAlert()
             if (charging || batteryLevel > LOW_BATTERY_LEVEL) lowBatteryPuppyShown = false
             if (
                 !charging && batteryLevel in 0..LOW_BATTERY_LEVEL && !lowBatteryPuppyShown &&
@@ -191,7 +201,10 @@ class ClipMatrixToyService : Service() {
                 lowBatteryPuppyShown = true
             }
 
-            Log.d(TAG, "battery=$batteryLevel charging=$charging milestone=$activeMilestone")
+            Log.d(
+                TAG,
+                "battery=$batteryLevel charging=$charging milestone=$activeMilestone lowAlert=$lowBatteryAlertLevel",
+            )
             render()
         }
     }
@@ -282,7 +295,7 @@ class ClipMatrixToyService : Service() {
         } else when (face) {
             FaceState.CLOCK -> clockFrame()
             FaceState.CHARGING -> pixelFrame(
-                chargingPixels(activeMilestone),
+                chargingPixels(ClipMatrixPreferences.chargeFace(this), activeChargeLevel()),
                 brightness = ClipMatrixPreferences.chargeBrightness(this),
             )
             FaceState.NOTIFICATION -> pixelFrame(
@@ -332,12 +345,20 @@ class ClipMatrixToyService : Service() {
 
     private fun milestoneActive() = activeMilestone > 0 && System.currentTimeMillis() < milestoneUntil
 
+    private fun lowBatteryAlertActive() =
+        lowBatteryAlertLevel >= 0 && System.currentTimeMillis() < lowBatteryAlertUntil
+
+    private fun chargeAlertActive() = milestoneActive() || lowBatteryAlertActive()
+
+    private fun activeChargeLevel() =
+        if (lowBatteryAlertActive()) lowBatteryAlertLevel else activeMilestone
+
     private fun notificationActive() =
         displayNotificationCount > 0 && System.currentTimeMillis() < notificationUntil
 
     private fun selectedFace() = selectFace(
-        charging = charging,
-        milestoneActive = milestoneActive(),
+        charging = charging || lowBatteryAlertActive(),
+        milestoneActive = chargeAlertActive(),
         musicPlaying = MusicState.playing,
         notificationActive = notificationActive(),
         priority = ClipMatrixPreferences.priority(this),
@@ -378,6 +399,36 @@ class ClipMatrixToyService : Service() {
         notificationUrgent || displayNotificationCount >= CONCERNED_NOTIFICATION_COUNT ->
             PuppyMood.CONCERNED
         else -> PuppyMood.PLAYFUL
+    }
+
+    private fun updateLowBatteryAlert() {
+        val enabled = ClipMatrixPreferences.lowBatteryAlertEnabled(this)
+        val threshold = ClipMatrixPreferences.lowBatteryThreshold(this)
+        if (!enabled || charging || batteryLevel !in 0..threshold) {
+            lowBatteryAlertShown = false
+            lowBatteryAlertLevel = -1
+            lowBatteryAlertUntil = 0
+            serviceHandler.removeCallbacks(returnFromLowBatteryAlert)
+            return
+        }
+        if (lowBatteryAlertActive()) {
+            lowBatteryAlertLevel = batteryLevel
+        } else if (
+            shouldShowLowBatteryAlert(
+                level = batteryLevel,
+                charging = charging,
+                enabled = enabled,
+                threshold = threshold,
+                alreadyShown = lowBatteryAlertShown,
+            )
+        ) {
+            val duration = ClipMatrixPreferences.chargeDurationSeconds(this) * 1_000L
+            lowBatteryAlertShown = true
+            lowBatteryAlertLevel = batteryLevel
+            lowBatteryAlertUntil = System.currentTimeMillis() + duration
+            serviceHandler.removeCallbacks(returnFromLowBatteryAlert)
+            serviceHandler.postDelayed(returnFromLowBatteryAlert, duration)
+        }
     }
 
     private fun updateMusicLoop() {
@@ -454,6 +505,7 @@ class ClipMatrixToyService : Service() {
         stopAudioCapture()
         serviceHandler.removeCallbacks(returnFromNotification)
         serviceHandler.removeCallbacks(returnToClock)
+        serviceHandler.removeCallbacks(returnFromLowBatteryAlert)
         serviceHandler.removeCallbacks(puppyArrival)
         serviceHandler.removeCallbacks(advancePuppy)
         puppyFrame = -1

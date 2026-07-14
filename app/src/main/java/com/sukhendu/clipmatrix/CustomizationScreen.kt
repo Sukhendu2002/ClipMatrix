@@ -34,10 +34,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.sukhendu.clipmatrix.glyph.ChargingFace
 import com.sukhendu.clipmatrix.glyph.ClipMatrixPreferences
 import com.sukhendu.clipmatrix.glyph.ClockFormat
 import com.sukhendu.clipmatrix.glyph.FaceState
 import com.sukhendu.clipmatrix.glyph.MusicFace
+import com.sukhendu.clipmatrix.glyph.chargingPixels
 import com.sukhendu.clipmatrix.glyph.musicPreviewPixels
 import kotlin.math.roundToInt
 
@@ -65,6 +67,13 @@ internal fun CustomizationScreen(
     var chargeDuration by remember { mutableIntStateOf(ClipMatrixPreferences.chargeDurationSeconds(context)) }
     var chargeMilestones by remember { mutableStateOf(ClipMatrixPreferences.chargeMilestones(context)) }
     var chargeBrightness by remember { mutableIntStateOf(ClipMatrixPreferences.chargeBrightness(context)) }
+    var chargingFace by remember { mutableStateOf(ClipMatrixPreferences.chargeFace(context)) }
+    var lowBatteryAlertEnabled by remember {
+        mutableStateOf(ClipMatrixPreferences.lowBatteryAlertEnabled(context))
+    }
+    var lowBatteryThreshold by remember {
+        mutableIntStateOf(ClipMatrixPreferences.lowBatteryThreshold(context))
+    }
     var notificationDuration by remember {
         mutableIntStateOf(ClipMatrixPreferences.notificationDurationSeconds(context))
     }
@@ -267,6 +276,63 @@ internal fun CustomizationScreen(
                             ClipMatrixPreferences.setChargingEnabled(context, it)
                         },
                     )
+                    Text(stringResource(R.string.face_style), fontWeight = FontWeight.Medium)
+                    GlyphFacePreview(
+                        pixels = chargingPixels(chargingFace, 80),
+                        contentDescription = stringResource(
+                            R.string.face_preview_description,
+                            stringResource(R.string.charge_face),
+                            stringResource(chargingFace.labelResource()),
+                        ),
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .size(180.dp),
+                    )
+                    ChargingFace.entries.chunked(3).forEach { faces ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            faces.forEach { face ->
+                                FilterChip(
+                                    selected = chargingFace == face,
+                                    onClick = {
+                                        chargingFace = face
+                                        ClipMatrixPreferences.setChargeFace(context, face)
+                                    },
+                                    label = { Text(stringResource(face.labelResource())) },
+                                    enabled = chargingEnabled || lowBatteryAlertEnabled,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                    ToggleSetting(
+                        title = stringResource(R.string.low_battery_alert),
+                        detail = stringResource(R.string.low_battery_alert_detail),
+                        checked = lowBatteryAlertEnabled,
+                        onCheckedChange = {
+                            lowBatteryAlertEnabled = it
+                            ClipMatrixPreferences.setLowBatteryAlertEnabled(context, it)
+                        },
+                    )
+                    SliderSetting(
+                        title = stringResource(R.string.low_battery_threshold),
+                        valueLabel = stringResource(R.string.percent_value, lowBatteryThreshold),
+                        value = lowBatteryThreshold.toFloat(),
+                        range = 5f..50f,
+                        enabled = lowBatteryAlertEnabled,
+                        steps = 8,
+                        onValueChange = {
+                            lowBatteryThreshold = (it / 5).roundToInt() * 5
+                        },
+                        onValueChangeFinished = {
+                            ClipMatrixPreferences.setLowBatteryThreshold(
+                                context,
+                                lowBatteryThreshold,
+                            )
+                        },
+                    )
                     SliderSetting(
                         title = stringResource(R.string.animation_duration),
                         valueLabel = pluralStringResource(
@@ -371,7 +437,7 @@ internal fun CustomizationScreen(
                             ClipMatrixPreferences.setMusicEnabled(context, it)
                         },
                     )
-                    Text(stringResource(R.string.music_face_style), fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.face_style), fontWeight = FontWeight.Medium)
                     GlyphFacePreview(
                         pixels = musicPreviewPixels(musicFace),
                         contentDescription = stringResource(
@@ -581,6 +647,14 @@ private fun faceLabel(face: FaceState) = stringResource(
         FaceState.CLOCK -> R.string.clock_face
     },
 )
+
+internal fun ChargingFace.labelResource() = when (this) {
+    ChargingFace.RING -> R.string.charging_ring
+    ChargingFace.GLOW -> R.string.charging_glow
+    ChargingFace.LIQUID -> R.string.charging_liquid
+    ChargingFace.BATTERY -> R.string.charging_battery
+    ChargingFace.BOLT -> R.string.charging_bolt
+}
 
 internal fun MusicFace.labelResource() = when (this) {
     MusicFace.BARS -> R.string.music_bars
