@@ -220,4 +220,170 @@ class FaceStateTest {
             puppyPixels(PuppyMood.ANGRY, 0).toList(),
         )
     }
+
+    @Test
+    fun everyPuppyMoodHasAVisibleAnimation() {
+        PuppyMood.entries.forEach { mood ->
+            val frames = (0 until puppyFrameCount(mood)).map { puppyPixels(mood, it) }
+            assert(frames.size >= 5)
+            assert(frames.all { it.size == 169 && it.any { pixel -> pixel != 0 } })
+            assert(frames.map(IntArray::toList).distinct().size >= 2)
+        }
+    }
+
+    @Test
+    fun idlePuppyGetsCuriousByDayAndSleepyAtNight() {
+        assertEquals(PuppyMood.CURIOUS, idlePuppyMood(hour = 12, nightMode = true, variation = 0))
+        assertEquals(PuppyMood.PLAYFUL, idlePuppyMood(hour = 12, nightMode = true, variation = 1))
+        assertEquals(PuppyMood.SLEEPY, idlePuppyMood(hour = 22, nightMode = true, variation = 1))
+        assertEquals(PuppyMood.SLEEPY, idlePuppyMood(hour = 6, nightMode = true, variation = 1))
+        assertEquals(
+            PuppyMood.SLEEPY,
+            idlePuppyMood(hour = 12, nightMode = true, variation = 1, isDark = true),
+        )
+        assertEquals(PuppyMood.PLAYFUL, idlePuppyMood(hour = 23, nightMode = false, variation = 1))
+    }
+
+    @Test
+    fun importantPuppyReactionsOutrankQueuedIdleMoods() {
+        assertEquals(
+            PuppyMood.CONCERNED,
+            preferredPuppyMood(PuppyMood.PLAYFUL, PuppyMood.CONCERNED),
+        )
+        assertEquals(
+            PuppyMood.ANGRY,
+            preferredPuppyMood(PuppyMood.CONCERNED, PuppyMood.ANGRY),
+        )
+        assertEquals(
+            PuppyMood.ANGRY,
+            preferredPuppyMood(PuppyMood.ANGRY, PuppyMood.HAPPY),
+        )
+    }
+
+    @Test
+    fun nightModeDimsPuppyAndUsesGentlerTiming() {
+        assertEquals(117, puppyBrightnessForHour(brightness = 180, hour = 23, nightMode = true))
+        assertEquals(
+            117,
+            puppyBrightnessForHour(
+                brightness = 180,
+                hour = 12,
+                nightMode = true,
+                isDark = true,
+            ),
+        )
+        assertEquals(180, puppyBrightnessForHour(brightness = 180, hour = 12, nightMode = true))
+        assertEquals(180, puppyBrightnessForHour(brightness = 180, hour = 23, nightMode = false))
+        assert(puppyFrameDuration(PuppyMood.SLEEPY) > puppyFrameDuration(PuppyMood.PLAYFUL))
+        assert(puppyFrameDuration(PuppyMood.DANCING) < puppyFrameDuration(PuppyMood.PLAYFUL))
+    }
+
+    @Test
+    fun puppyChoosesUsefulReactionsForPhoneStateChanges() {
+        assertEquals(
+            PuppyMood.CONCERNED,
+            notificationPuppyReaction(wasConcerned = false, isConcerned = true),
+        )
+        assertEquals(
+            PuppyMood.HAPPY,
+            notificationPuppyReaction(wasConcerned = true, isConcerned = false),
+        )
+        assertEquals(
+            PuppyMood.ANGRY,
+            batteryPuppyReaction(
+                previousLevel = 16,
+                level = 15,
+                wasCharging = false,
+                charging = false,
+                lowBatteryAlreadyShown = false,
+            ),
+        )
+        assertEquals(
+            PuppyMood.HAPPY,
+            batteryPuppyReaction(
+                previousLevel = 15,
+                level = 15,
+                wasCharging = false,
+                charging = true,
+                lowBatteryAlreadyShown = true,
+            ),
+        )
+        assertEquals(PuppyMood.DANCING, musicPuppyReaction(wasPlaying = true, isPlaying = false))
+        assertNull(musicPuppyReaction(wasPlaying = false, isPlaying = false))
+    }
+
+    @Test
+    fun puppyEyesFollowTiltWithAStableCenterZone() {
+        assertEquals(
+            PuppyGlance.LEFT,
+            puppyGlanceForAcceleration(PuppyGlance.CENTER, horizontal = 3f),
+        )
+        assertEquals(
+            PuppyGlance.LEFT,
+            puppyGlanceForAcceleration(PuppyGlance.LEFT, horizontal = 2f),
+        )
+        assertEquals(
+            PuppyGlance.CENTER,
+            puppyGlanceForAcceleration(PuppyGlance.LEFT, horizontal = 1f),
+        )
+        assertEquals(
+            PuppyGlance.RIGHT,
+            puppyGlanceForAcceleration(PuppyGlance.CENTER, horizontal = -3f),
+        )
+        assertNotEquals(
+            puppyPixels(PuppyMood.PLAYFUL, 0, PuppyGlance.LEFT).toList(),
+            puppyPixels(PuppyMood.PLAYFUL, 0, PuppyGlance.RIGHT).toList(),
+        )
+        assertArrayEquals(
+            puppyPixels(PuppyMood.SLEEPY, 0),
+            puppyPixels(PuppyMood.SLEEPY, 0, PuppyGlance.LEFT),
+        )
+    }
+
+    @Test
+    fun pickupGreetingRespectsPocketStateAndCooldown() {
+        assert(shouldReactToPickup(now = 1_000, lastReactionAt = -1, phoneCovered = false))
+        assertEquals(
+            false,
+            shouldReactToPickup(now = 200_000, lastReactionAt = -1, phoneCovered = true),
+        )
+        assertEquals(
+            false,
+            shouldReactToPickup(now = 100_000, lastReactionAt = 50_000, phoneCovered = false),
+        )
+        assert(shouldReactToPickup(now = 170_000, lastReactionAt = 50_000, phoneCovered = false))
+    }
+
+    @Test
+    fun persistedPuppyScheduleSurvivesServiceRestarts() {
+        val now = 1_000_000L
+        assertEquals(
+            now + 3_000,
+            restoredPuppyAppearanceAt(now, savedAppearanceAt = 0, maximumDelay = 1_800_000),
+        )
+        assertEquals(
+            now + 600_000,
+            restoredPuppyAppearanceAt(
+                now,
+                savedAppearanceAt = now + 600_000,
+                maximumDelay = 1_800_000,
+            ),
+        )
+        assertEquals(
+            now - 1_000,
+            restoredPuppyAppearanceAt(
+                now,
+                savedAppearanceAt = now - 1_000,
+                maximumDelay = 1_800_000,
+            ),
+        )
+        assertEquals(
+            now + 1_800_000,
+            restoredPuppyAppearanceAt(
+                now,
+                savedAppearanceAt = now + 3_600_000,
+                maximumDelay = 1_800_000,
+            ),
+        )
+    }
 }

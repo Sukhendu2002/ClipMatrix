@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -40,9 +41,11 @@ import com.sukhendu.clipmatrix.glyph.ClockFormat
 import com.sukhendu.clipmatrix.glyph.FaceState
 import com.sukhendu.clipmatrix.glyph.MusicFace
 import com.sukhendu.clipmatrix.glyph.NotificationFace
+import com.sukhendu.clipmatrix.glyph.PuppyMood
 import com.sukhendu.clipmatrix.glyph.chargingPixels
 import com.sukhendu.clipmatrix.glyph.musicPreviewPixels
 import com.sukhendu.clipmatrix.glyph.notificationPixels
+import com.sukhendu.clipmatrix.glyph.puppyPixels
 import kotlin.math.roundToInt
 
 internal enum class CustomizationSection {
@@ -103,6 +106,13 @@ internal fun CustomizationScreen(
     var puppyBrightness by remember {
         mutableIntStateOf(ClipMatrixPreferences.puppyBrightness(context))
     }
+    var puppySmartReactions by remember {
+        mutableStateOf(ClipMatrixPreferences.puppySmartReactions(context))
+    }
+    var puppyNightMode by remember {
+        mutableStateOf(ClipMatrixPreferences.puppyNightMode(context))
+    }
+    var puppyPreviewMood by remember { mutableStateOf(PuppyMood.PLAYFUL) }
     var priority by remember { mutableStateOf(ClipMatrixPreferences.priority(context)) }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
@@ -155,6 +165,60 @@ internal fun CustomizationScreen(
                         onCheckedChange = {
                             puppyEnabled = it
                             ClipMatrixPreferences.setPuppyEnabled(context, it)
+                        },
+                    )
+                    Text(
+                        stringResource(R.string.puppy_mood_preview),
+                        fontWeight = FontWeight.Medium,
+                    )
+                    GlyphFacePreview(
+                        pixels = puppyPixels(puppyPreviewMood, 0),
+                        contentDescription = stringResource(
+                            R.string.puppy_mood_preview_description,
+                            stringResource(puppyPreviewMood.labelResource()),
+                        ),
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .size(180.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(puppyPreviewMood.labelResource()),
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        TextButton(
+                            onClick = {
+                                puppyPreviewMood = PuppyMood.entries[
+                                    (puppyPreviewMood.ordinal + 1) % PuppyMood.entries.size
+                                ]
+                            },
+                        ) {
+                            Text(stringResource(R.string.next_mood))
+                        }
+                    }
+                    ToggleSetting(
+                        title = stringResource(R.string.puppy_smart_reactions),
+                        detail = stringResource(R.string.puppy_smart_reactions_detail),
+                        checked = puppySmartReactions,
+                        enabled = puppyEnabled,
+                        onCheckedChange = {
+                            puppySmartReactions = it
+                            ClipMatrixPreferences.setPuppySmartReactions(context, it)
+                        },
+                    )
+                    ToggleSetting(
+                        title = stringResource(R.string.puppy_night_mode),
+                        detail = stringResource(R.string.puppy_night_mode_detail),
+                        checked = puppyNightMode,
+                        enabled = puppyEnabled,
+                        onCheckedChange = {
+                            puppyNightMode = it
+                            ClipMatrixPreferences.setPuppyNightMode(context, it)
                         },
                     )
                     Text(
@@ -620,12 +684,19 @@ private fun ToggleSetting(
     title: String,
     detail: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .alpha(if (enabled) 1f else 0.45f)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -637,7 +708,7 @@ private fun ToggleSetting(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, enabled = enabled, onCheckedChange = null)
     }
 }
 
@@ -698,6 +769,16 @@ internal fun MusicFace.labelResource() = when (this) {
 internal fun NotificationFace.labelResource() = when (this) {
     NotificationFace.NUMBER -> R.string.notification_number
     NotificationFace.FILL -> R.string.notification_fill
+}
+
+internal fun PuppyMood.labelResource() = when (this) {
+    PuppyMood.PLAYFUL -> R.string.puppy_playful
+    PuppyMood.CURIOUS -> R.string.puppy_curious
+    PuppyMood.SLEEPY -> R.string.puppy_sleepy
+    PuppyMood.HAPPY -> R.string.puppy_happy
+    PuppyMood.DANCING -> R.string.puppy_dancing
+    PuppyMood.CONCERNED -> R.string.puppy_concerned
+    PuppyMood.ANGRY -> R.string.puppy_angry
 }
 
 private fun Set<String>.toggle(value: String, enabled: Boolean) =

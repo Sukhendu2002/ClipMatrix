@@ -39,7 +39,21 @@
     <string name="clock_24_hour">24 hour</string>
     <string name="puppy_settings">Puppy</string>
     <string name="puppy_enabled">Surprise puppy</string>
-    <string name="puppy_enabled_detail" formatted="false">Playful when idle, concerned by calls or 5+ alerts, and angry below 15% battery</string>
+    <string name="puppy_enabled_detail">A tiny companion with seven moods that appears between other active faces</string>
+    <string name="puppy_mood_preview">Mood preview</string>
+    <string name="puppy_mood_preview_description">Puppy mood preview: %1$s</string>
+    <string name="next_mood">NEXT MOOD</string>
+    <string name="puppy_smart_reactions">Smart reactions</string>
+    <string name="puppy_smart_reactions_detail" formatted="false">React to pickups, calls, 5+ alerts, low battery, charging, and music ending</string>
+    <string name="puppy_night_mode">Gentle night mode</string>
+    <string name="puppy_night_mode_detail">Get sleepy and automatically dim in darkness or between 10 PM and 7 AM</string>
+    <string name="puppy_playful">Playful</string>
+    <string name="puppy_curious">Curious</string>
+    <string name="puppy_sleepy">Sleepy</string>
+    <string name="puppy_happy">Happy</string>
+    <string name="puppy_dancing">Dancing</string>
+    <string name="puppy_concerned">Concerned</string>
+    <string name="puppy_angry">Angry</string>
     <string name="appearance_window">Appearance window</string>
     <string name="minimum_wait">Minimum wait</string>
     <string name="maximum_wait">Maximum wait</string>

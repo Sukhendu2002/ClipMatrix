@@ -9,6 +9,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.hardware.TriggerEvent
+import android.hardware.TriggerEventListener
 import android.media.audiofx.Visualizer
 import android.os.BatteryManager
 import android.os.Handler
@@ -52,9 +58,85 @@ class ClipMatrixToyService : Service() {
     private var lowBatteryPuppyShown = false
     private var puppyFrame = -1
     private var puppyMood = PuppyMood.PLAYFUL
+    private var pendingPuppyMood: PuppyMood? = null
+    private var musicWasPlaying = false
+    private var ambientDark = false
+    private var phoneCovered = false
+    private var puppyGlance = PuppyGlance.CENTER
+    private var sensorAwarenessStarted = false
+    private var puppyTiltListening = false
+    private var lastPickupReactionAt = -1L
+
+    private val sensorManager by lazy { getSystemService(SensorManager::class.java) }
+    private val lightSensor by lazy { sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT) }
+    private val proximitySensor by lazy {
+        sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY, true)
+            ?: sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+    }
+    private val accelerometer by lazy { sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) }
+    private val significantMotionSensor by lazy {
+        sensorManager.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)
+    }
+
+    private val sensorListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            val value = event.values.firstOrNull() ?: return
+            when (event.sensor.type) {
+                Sensor.TYPE_LIGHT -> {
+                    val wasDark = ambientDark
+                    ambientDark = when {
+                        value <= DARK_LUX_THRESHOLD -> true
+                        value >= LIGHT_LUX_THRESHOLD -> false
+                        else -> ambientDark
+                    }
+                    if (wasDark != ambientDark && puppyFrame >= 0) render()
+                }
+                Sensor.TYPE_PROXIMITY -> {
+                    val wasCovered = phoneCovered
+                    phoneCovered = value < event.sensor.maximumRange
+                    when {
+                        phoneCovered && puppyFrame >= 0 -> hidePuppyForPocket()
+                        wasCovered && !phoneCovered -> showPendingPuppyOrRender()
+                    }
+                }
+                Sensor.TYPE_ACCELEROMETER -> {
+                    val glance = puppyGlanceForAcceleration(puppyGlance, value)
+                    if (glance != puppyGlance) {
+                        puppyGlance = glance
+                        if (puppyFrame >= 0) render()
+                    }
+                }
+            }
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+    }
+    private val pickupListener = object : TriggerEventListener() {
+        override fun onTrigger(event: TriggerEvent) {
+            serviceHandler.post {
+                val now = SystemClock.elapsedRealtime()
+                if (
+                    registered &&
+                    ClipMatrixPreferences.puppyEnabled(this@ClipMatrixToyService) &&
+                    ClipMatrixPreferences.puppySmartReactions(this@ClipMatrixToyService) &&
+                    shouldReactToPickup(now, lastPickupReactionAt, phoneCovered)
+                ) {
+                    lastPickupReactionAt = now
+                    queuePuppy(PuppyMood.CURIOUS)
+                }
+                armPickupSensor()
+            }
+        }
+    }
 
     private val puppyArrival = Runnable {
-        if (!showPuppy()) schedulePuppy()
+        queuePuppy(currentPuppyMood())
+    }
+    private val retryPendingPuppy = object : Runnable {
+        override fun run() {
+            if (pendingPuppyMood == null || tryShowPendingPuppy()) return
+            serviceHandler.postDelayed(this, PUPPY_RETRY_DURATION)
+        }
     }
     private val advancePuppy = object : Runnable {
         override fun run() {
@@ -62,21 +144,41 @@ class ClipMatrixToyService : Service() {
             val lastFrame = puppyFrameCount(puppyMood) - 1
             if (puppyFrame == lastFrame) {
                 puppyFrame = -1
-                render()
-                schedulePuppy()
+                stopPuppyTiltTracking()
+                showPendingPuppyOrRender()
+                if (pendingPuppyMood == null && puppyFrame < 0) {
+                    schedulePuppy(resetWindow = true)
+                }
             } else {
                 puppyFrame++
                 render()
                 serviceHandler.postDelayed(
                     this,
-                    if (puppyFrame == lastFrame) puppyLookDuration() else PUPPY_FRAME_DURATION,
+                    if (puppyFrame == lastFrame) {
+                        puppyLookDuration()
+                    } else {
+                        puppyFrameDuration(puppyMood)
+                    },
                 )
             }
         }
     }
 
     private val musicChanged: () -> Unit = {
-        serviceHandler.post { updateMusicLoop() }
+        serviceHandler.post {
+            val reaction = musicPuppyReaction(musicWasPlaying, MusicState.playing)
+            musicWasPlaying = MusicState.playing
+            updateMusicLoop()
+            if (
+                reaction != null &&
+                ClipMatrixPreferences.puppyEnabled(this@ClipMatrixToyService) &&
+                ClipMatrixPreferences.puppySmartReactions(this@ClipMatrixToyService)
+            ) {
+                queuePuppy(reaction)
+            } else if (!MusicState.playing) {
+                showPendingPuppyOrRender()
+            }
+        }
     }
     private val settingsChanged: () -> Unit = {
         serviceHandler.post {
@@ -89,6 +191,9 @@ class ClipMatrixToyService : Service() {
                 serviceHandler.removeCallbacks(returnToClock)
             }
             updateLowBatteryAlert()
+            if (!ClipMatrixPreferences.puppySmartReactions(this@ClipMatrixToyService)) {
+                pendingPuppyMood = pendingPuppyMood?.takeUnless(PUPPY_REACTION_MOODS::contains)
+            }
             if (!ClipMatrixPreferences.puppyEnabled(this@ClipMatrixToyService) || puppyFrame < 0) {
                 schedulePuppy()
             }
@@ -97,6 +202,8 @@ class ClipMatrixToyService : Service() {
     }
     private val notificationChanged: (Int, Boolean, Boolean) -> Unit = { count, interrupt, urgent ->
         serviceHandler.post {
+            val wasConcerned = notificationUrgent ||
+                displayNotificationCount >= CONCERNED_NOTIFICATION_COUNT
             displayNotificationCount = count
             notificationUrgent = urgent
             if (count == 0) {
@@ -120,41 +227,41 @@ class ClipMatrixToyService : Service() {
                     notificationUntil - System.currentTimeMillis(),
                 )
             }
-            if (
-                count == 0 && urgent && interrupt &&
-                ClipMatrixPreferences.puppyEnabled(this@ClipMatrixToyService)
-            ) {
-                if (!showPuppy(PuppyMood.CONCERNED)) render()
-            } else {
-                render()
+            val concerned = urgent || count >= CONCERNED_NOTIFICATION_COUNT
+            if (ClipMatrixPreferences.puppySmartReactions(this@ClipMatrixToyService)) {
+                notificationPuppyReaction(wasConcerned, concerned)?.let(::queuePuppy)
             }
+            render()
         }
     }
     private val returnFromNotification = Runnable {
         notificationUntil = 0
         val concerned = notificationUrgent || displayNotificationCount >= CONCERNED_NOTIFICATION_COUNT
         if (
-            !concerned ||
-            !ClipMatrixPreferences.puppyEnabled(this@ClipMatrixToyService) ||
-            !showPuppy(PuppyMood.CONCERNED)
+            concerned &&
+            ClipMatrixPreferences.puppyEnabled(this@ClipMatrixToyService) &&
+            ClipMatrixPreferences.puppySmartReactions(this@ClipMatrixToyService)
         ) {
-            render()
+            queuePuppy(PuppyMood.CONCERNED)
+        } else {
+            showPendingPuppyOrRender()
         }
     }
     private val returnToClock = Runnable {
         milestoneUntil = 0
         activeMilestone = 0
-        render()
+        showPendingPuppyOrRender()
     }
     private val returnFromLowBatteryAlert = Runnable {
         lowBatteryAlertLevel = -1
         lowBatteryAlertUntil = 0
-        render()
+        showPendingPuppyOrRender()
     }
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val previousLevel = batteryLevel
+            val wasCharging = charging
             if (intent.action == Intent.ACTION_BATTERY_CHANGED) {
                 val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
                 batteryLevel = (intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / scale)
@@ -192,13 +299,28 @@ class ClipMatrixToyService : Service() {
             }
 
             updateLowBatteryAlert()
-            if (charging || batteryLevel > LOW_BATTERY_LEVEL) lowBatteryPuppyShown = false
+            val smartReactions = ClipMatrixPreferences.puppySmartReactions(
+                this@ClipMatrixToyService,
+            )
+            if (charging || batteryLevel > LOW_BATTERY_LEVEL || !smartReactions) {
+                lowBatteryPuppyShown = false
+                if (pendingPuppyMood == PuppyMood.ANGRY) pendingPuppyMood = null
+            }
             if (
-                !charging && batteryLevel in 0..LOW_BATTERY_LEVEL && !lowBatteryPuppyShown &&
                 ClipMatrixPreferences.puppyEnabled(this@ClipMatrixToyService) &&
-                showPuppy(PuppyMood.ANGRY)
+                smartReactions
             ) {
-                lowBatteryPuppyShown = true
+                batteryPuppyReaction(
+                    previousLevel = previousLevel,
+                    level = batteryLevel,
+                    wasCharging = wasCharging,
+                    charging = charging,
+                    lowBatteryAlreadyShown = lowBatteryPuppyShown,
+                    lowBatteryLevel = LOW_BATTERY_LEVEL,
+                )?.let { reaction ->
+                    queuePuppy(reaction)
+                    if (reaction == PuppyMood.ANGRY) lowBatteryPuppyShown = true
+                }
             }
 
             Log.d(
@@ -214,7 +336,7 @@ class ClipMatrixToyService : Service() {
             if (message.what == GlyphToy.MSG_GLYPH_TOY) {
                 val event = message.data.getString(GlyphToy.MSG_GLYPH_TOY_DATA)
                 Log.d(TAG, "event=$event")
-                if (event == GlyphToy.EVENT_AOD) render()
+                if (event == GlyphToy.EVENT_AOD) showPendingPuppyOrRender()
             } else {
                 super.handleMessage(message)
             }
@@ -228,6 +350,7 @@ class ClipMatrixToyService : Service() {
             stopSelf()
             return messenger.binder
         }
+        musicWasPlaying = MusicState.playing
         MusicState.onChange = musicChanged
         NotificationState.onChange = notificationChanged
         ClipMatrixPreferences.addListener(settingsChanged)
@@ -247,11 +370,13 @@ class ClipMatrixToyService : Service() {
                 override fun onServiceConnected(componentName: ComponentName) {
                     registered = matrixManager.register(Glyph.DEVICE_25111p)
                     Log.d(TAG, "sdk connected; registered=$registered")
+                    if (registered) startSensorAwareness()
                     if (
                         batteryLevel in 0..LOW_BATTERY_LEVEL && !charging &&
                         ClipMatrixPreferences.puppyEnabled(this@ClipMatrixToyService) &&
-                        showPuppy(PuppyMood.ANGRY)
+                        ClipMatrixPreferences.puppySmartReactions(this@ClipMatrixToyService)
                     ) {
+                        queuePuppy(PuppyMood.ANGRY)
                         lowBatteryPuppyShown = true
                     } else {
                         schedulePuppy()
@@ -262,8 +387,11 @@ class ClipMatrixToyService : Service() {
                 override fun onServiceDisconnected(componentName: ComponentName) {
                     registered = false
                     puppyFrame = -1
+                    pendingPuppyMood = null
+                    stopSensorAwareness()
                     serviceHandler.removeCallbacks(puppyArrival)
                     serviceHandler.removeCallbacks(advancePuppy)
+                    serviceHandler.removeCallbacks(retryPendingPuppy)
                     Log.d(TAG, "sdk disconnected")
                 }
             })
@@ -288,9 +416,15 @@ class ClipMatrixToyService : Service() {
         val face = selectedFace()
         val puppyVisible = face == FaceState.CLOCK && puppyFrame >= 0
         val frame = if (puppyVisible) {
+            val now = LocalTime.now()
             pixelFrame(
-                puppyPixels(puppyMood, puppyFrame),
-                brightness = ClipMatrixPreferences.puppyBrightness(this),
+                puppyPixels(puppyMood, puppyFrame, puppyGlance),
+                brightness = puppyBrightnessForHour(
+                    brightness = ClipMatrixPreferences.puppyBrightness(this),
+                    hour = now.hour,
+                    nightMode = ClipMatrixPreferences.puppyNightMode(this),
+                    isDark = ambientDark,
+                ),
             )
         } else when (face) {
             FaceState.CLOCK -> clockFrame()
@@ -372,36 +506,171 @@ class ClipMatrixToyService : Service() {
         return priority.indexOf(FaceState.CHARGING) < priority.indexOf(FaceState.NOTIFICATION)
     }
 
-    private fun showPuppy(mood: PuppyMood = currentPuppyMood()): Boolean {
-        if (!registered || selectedFace() != FaceState.CLOCK) return false
+    private fun showPuppy(mood: PuppyMood): Boolean {
+        if (!registered || phoneCovered || selectedFace() != FaceState.CLOCK) return false
+        ClipMatrixPreferences.setPuppyNextAppearanceAt(this, 0L)
+        serviceHandler.removeCallbacks(puppyArrival)
         serviceHandler.removeCallbacks(advancePuppy)
+        serviceHandler.removeCallbacks(retryPendingPuppy)
         puppyMood = mood
         puppyFrame = 0
+        updatePuppyTiltTracking()
         render()
-        serviceHandler.postDelayed(advancePuppy, puppyLookDuration())
+        serviceHandler.postDelayed(advancePuppy, puppyFrameDuration(puppyMood))
         return true
     }
 
-    private fun schedulePuppy() {
+    private fun queuePuppy(mood: PuppyMood) {
+        if (!ClipMatrixPreferences.puppyEnabled(this)) return
+        pendingPuppyMood = preferredPuppyMood(pendingPuppyMood, mood)
+        if (!tryShowPendingPuppy()) schedulePendingPuppyRetry()
+    }
+
+    private fun tryShowPendingPuppy(): Boolean {
+        val mood = pendingPuppyMood ?: return false
+        if (!showPuppy(mood)) return false
+        pendingPuppyMood = null
+        return true
+    }
+
+    private fun showPendingPuppyOrRender() {
+        if (!tryShowPendingPuppy()) render()
+        if (pendingPuppyMood != null) schedulePendingPuppyRetry()
+    }
+
+    private fun schedulePendingPuppyRetry() {
+        serviceHandler.removeCallbacks(retryPendingPuppy)
+        if (pendingPuppyMood != null && ClipMatrixPreferences.puppyEnabled(this)) {
+            serviceHandler.postDelayed(retryPendingPuppy, PUPPY_RETRY_DURATION)
+        }
+    }
+
+    private fun schedulePuppy(resetWindow: Boolean = false) {
         serviceHandler.removeCallbacks(puppyArrival)
         if (!ClipMatrixPreferences.puppyEnabled(this)) {
             serviceHandler.removeCallbacks(advancePuppy)
+            serviceHandler.removeCallbacks(retryPendingPuppy)
             puppyFrame = -1
+            pendingPuppyMood = null
+            stopPuppyTiltTracking()
+            ClipMatrixPreferences.setPuppyNextAppearanceAt(this, 0L)
+            return
+        }
+        if (pendingPuppyMood != null) {
+            schedulePendingPuppyRetry()
             return
         }
         val minimum = ClipMatrixPreferences.puppyMinIntervalMinutes(this) * 60_000L
         val maximum = ClipMatrixPreferences.puppyMaxIntervalMinutes(this) * 60_000L
-        serviceHandler.postDelayed(puppyArrival, Random.nextLong(minimum, maximum + 1))
+        val now = System.currentTimeMillis()
+        val savedAppearanceAt = ClipMatrixPreferences.puppyNextAppearanceAt(this)
+        val appearanceAt = if (resetWindow) {
+            now + Random.nextLong(minimum, maximum + 1)
+        } else {
+            restoredPuppyAppearanceAt(
+                now = now,
+                savedAppearanceAt = savedAppearanceAt,
+                maximumDelay = maximum,
+                firstGreetingDelay = FIRST_PUPPY_GREETING_DELAY,
+            )
+        }
+        if (appearanceAt != savedAppearanceAt) {
+            ClipMatrixPreferences.setPuppyNextAppearanceAt(this, appearanceAt)
+        }
+        val delay = (appearanceAt - now).coerceAtLeast(0L)
+        Log.d(TAG, "puppy scheduled in=${delay / 1_000}s at=$appearanceAt")
+        serviceHandler.postDelayed(puppyArrival, delay)
     }
 
     private fun puppyLookDuration() =
         ClipMatrixPreferences.puppyStayDurationSeconds(this) * 1_000L
 
-    private fun currentPuppyMood() = when {
-        !charging && batteryLevel in 0..LOW_BATTERY_LEVEL -> PuppyMood.ANGRY
-        notificationUrgent || displayNotificationCount >= CONCERNED_NOTIFICATION_COUNT ->
-            PuppyMood.CONCERNED
-        else -> PuppyMood.PLAYFUL
+    private fun currentPuppyMood(): PuppyMood {
+        if (ClipMatrixPreferences.puppySmartReactions(this)) {
+            if (!charging && batteryLevel in 0..LOW_BATTERY_LEVEL) return PuppyMood.ANGRY
+            if (
+                notificationUrgent || displayNotificationCount >= CONCERNED_NOTIFICATION_COUNT
+            ) {
+                return PuppyMood.CONCERNED
+            }
+        }
+        return idlePuppyMood(
+            hour = LocalTime.now().hour,
+            nightMode = ClipMatrixPreferences.puppyNightMode(this),
+            variation = Random.nextInt(4),
+            isDark = ambientDark,
+        )
+    }
+
+    private fun startSensorAwareness() {
+        if (sensorAwarenessStarted) return
+        sensorAwarenessStarted = true
+        lightSensor?.let {
+            sensorManager.registerListener(
+                sensorListener,
+                it,
+                SensorManager.SENSOR_DELAY_NORMAL,
+                serviceHandler,
+            )
+        }
+        proximitySensor?.let {
+            sensorManager.registerListener(
+                sensorListener,
+                it,
+                SensorManager.SENSOR_DELAY_NORMAL,
+                serviceHandler,
+            )
+        }
+        armPickupSensor()
+    }
+
+    private fun stopSensorAwareness() {
+        if (!sensorAwarenessStarted) return
+        stopPuppyTiltTracking()
+        sensorManager.unregisterListener(sensorListener)
+        significantMotionSensor?.let { sensorManager.cancelTriggerSensor(pickupListener, it) }
+        sensorAwarenessStarted = false
+        phoneCovered = false
+    }
+
+    private fun armPickupSensor() {
+        if (!sensorAwarenessStarted) return
+        significantMotionSensor?.let { sensorManager.requestTriggerSensor(pickupListener, it) }
+    }
+
+    private fun updatePuppyTiltTracking() {
+        val shouldListen = puppyFrame >= 0 &&
+            (puppyMood == PuppyMood.PLAYFUL || puppyMood == PuppyMood.CURIOUS)
+        if (shouldListen && !puppyTiltListening) {
+            puppyGlance = PuppyGlance.CENTER
+            accelerometer?.let {
+                puppyTiltListening = sensorManager.registerListener(
+                    sensorListener,
+                    it,
+                    SensorManager.SENSOR_DELAY_GAME,
+                    serviceHandler,
+                )
+            }
+        } else if (!shouldListen) {
+            stopPuppyTiltTracking()
+        }
+    }
+
+    private fun stopPuppyTiltTracking() {
+        if (puppyTiltListening) {
+            accelerometer?.let { sensorManager.unregisterListener(sensorListener, it) }
+        }
+        puppyTiltListening = false
+        puppyGlance = PuppyGlance.CENTER
+    }
+
+    private fun hidePuppyForPocket() {
+        pendingPuppyMood = preferredPuppyMood(pendingPuppyMood, puppyMood)
+        serviceHandler.removeCallbacks(advancePuppy)
+        puppyFrame = -1
+        stopPuppyTiltTracking()
+        render()
+        schedulePendingPuppyRetry()
     }
 
     private fun updateLowBatteryAlert() {
@@ -511,7 +780,10 @@ class ClipMatrixToyService : Service() {
         serviceHandler.removeCallbacks(returnFromLowBatteryAlert)
         serviceHandler.removeCallbacks(puppyArrival)
         serviceHandler.removeCallbacks(advancePuppy)
+        serviceHandler.removeCallbacks(retryPendingPuppy)
         puppyFrame = -1
+        pendingPuppyMood = null
+        stopSensorAwareness()
         if (receiverRegistered) {
             unregisterReceiver(batteryReceiver)
             receiverRegistered = false
@@ -529,8 +801,18 @@ class ClipMatrixToyService : Service() {
         val HOUR_24: DateTimeFormatter = DateTimeFormatter.ofPattern("HH")
         val HOUR_12: DateTimeFormatter = DateTimeFormatter.ofPattern("hh")
         val MINUTE: DateTimeFormatter = DateTimeFormatter.ofPattern("mm")
-        const val PUPPY_FRAME_DURATION = 600L
+        const val PUPPY_RETRY_DURATION = 15_000L
+        const val FIRST_PUPPY_GREETING_DELAY = 3_000L
+        const val DARK_LUX_THRESHOLD = 5f
+        const val LIGHT_LUX_THRESHOLD = 15f
         const val LOW_BATTERY_LEVEL = 15
         const val CONCERNED_NOTIFICATION_COUNT = 5
+        val PUPPY_REACTION_MOODS = setOf(
+            PuppyMood.CURIOUS,
+            PuppyMood.HAPPY,
+            PuppyMood.DANCING,
+            PuppyMood.CONCERNED,
+            PuppyMood.ANGRY,
+        )
     }
 }

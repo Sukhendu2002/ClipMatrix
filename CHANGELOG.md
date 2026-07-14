@@ -2,6 +2,24 @@
 
 All notable ClipMatrix changes are documented here.
 
+## Unreleased
+
+### Added
+
+- Curious, sleepy, happy, and dancing puppy moods
+- Smart puppy reactions for charging, cleared alert overload, and music ending
+- Gentle night mode with sleepy animation and automatic brightness reduction
+- In-app mood preview and separate smart-reaction and night-mode controls
+- Sensor-aware pickup greetings, tilt-following eyes, pocket suppression, and dark-room behavior
+
+### Changed
+
+- Puppy reactions now wait for higher-priority faces to finish instead of being discarded
+- Blocked puppy appearances retry promptly rather than restarting the full random wait
+- Puppy appearance deadlines now survive Nothing OS unbinding and rebinding the Toy service
+- A quick first greeting appears when no saved puppy schedule exists
+- Puppy animation timing now gives dancing and sleepy moods distinct rhythms
+
 ## [1.3.1] - 2026-07-14
 
 ### Added

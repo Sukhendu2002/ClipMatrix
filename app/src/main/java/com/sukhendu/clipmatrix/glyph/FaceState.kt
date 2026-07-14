@@ -215,14 +215,123 @@ private fun chargingBoltPixels(level: Int) = digitPixels(level, y = 4, patterns 
     CHARGE_BOLT.forEach { this[it] = WHITE }
 }
 
-internal enum class PuppyMood { PLAYFUL, CONCERNED, ANGRY }
+internal enum class PuppyMood {
+    PLAYFUL,
+    CURIOUS,
+    SLEEPY,
+    HAPPY,
+    DANCING,
+    CONCERNED,
+    ANGRY,
+}
+
+internal enum class PuppyGlance { CENTER, LEFT, RIGHT }
 
 internal fun puppyPixels(frame: Int): IntArray = puppyPixels(PuppyMood.PLAYFUL, frame)
 
 internal fun puppyPixels(mood: PuppyMood, frame: Int): IntArray =
     PUPPY_ANIMATIONS.getValue(mood).let { it[frame.coerceIn(it.indices)] }
 
+internal fun puppyPixels(mood: PuppyMood, frame: Int, glance: PuppyGlance): IntArray = when {
+    mood != PuppyMood.PLAYFUL && mood != PuppyMood.CURIOUS -> puppyPixels(mood, frame)
+    glance == PuppyGlance.LEFT -> PUPPY_LOOK_LEFT
+    glance == PuppyGlance.RIGHT -> PUPPY_LOOK_RIGHT
+    else -> puppyPixels(mood, frame)
+}
+
 internal fun puppyFrameCount(mood: PuppyMood) = PUPPY_ANIMATIONS.getValue(mood).size
+
+internal fun idlePuppyMood(
+    hour: Int,
+    nightMode: Boolean,
+    variation: Int,
+    isDark: Boolean = false,
+): PuppyMood = when {
+    nightMode && (isDark || hour.mod(24) >= 22 || hour.mod(24) < 7) -> PuppyMood.SLEEPY
+    variation.mod(4) == 0 -> PuppyMood.CURIOUS
+    else -> PuppyMood.PLAYFUL
+}
+
+internal fun preferredPuppyMood(current: PuppyMood?, candidate: PuppyMood): PuppyMood =
+    if (current == null || candidate.priority >= current.priority) candidate else current
+
+internal fun puppyFrameDuration(mood: PuppyMood) = when (mood) {
+    PuppyMood.DANCING -> 360L
+    PuppyMood.SLEEPY -> 900L
+    else -> 600L
+}
+
+internal fun puppyBrightnessForHour(
+    brightness: Int,
+    hour: Int,
+    nightMode: Boolean,
+    isDark: Boolean = false,
+): Int = if (nightMode && (isDark || hour.mod(24) >= 22 || hour.mod(24) < 7)) {
+    (brightness * 65 / 100).coerceAtLeast(25)
+} else {
+    brightness
+}
+
+internal fun notificationPuppyReaction(
+    wasConcerned: Boolean,
+    isConcerned: Boolean,
+): PuppyMood? = when {
+    !wasConcerned && isConcerned -> PuppyMood.CONCERNED
+    wasConcerned && !isConcerned -> PuppyMood.HAPPY
+    else -> null
+}
+
+internal fun batteryPuppyReaction(
+    previousLevel: Int,
+    level: Int,
+    wasCharging: Boolean,
+    charging: Boolean,
+    lowBatteryAlreadyShown: Boolean,
+    lowBatteryLevel: Int = 15,
+): PuppyMood? = when {
+    !charging && level in 0..lowBatteryLevel && !lowBatteryAlreadyShown -> PuppyMood.ANGRY
+    (!wasCharging && charging && previousLevel >= 0) ||
+        (previousLevel in 0..99 && level == 100) -> PuppyMood.HAPPY
+    else -> null
+}
+
+internal fun musicPuppyReaction(wasPlaying: Boolean, isPlaying: Boolean): PuppyMood? =
+    PuppyMood.DANCING.takeIf { wasPlaying && !isPlaying }
+
+internal fun puppyGlanceForAcceleration(current: PuppyGlance, horizontal: Float): PuppyGlance =
+    when {
+        horizontal >= 2.5f -> PuppyGlance.LEFT
+        horizontal <= -2.5f -> PuppyGlance.RIGHT
+        kotlin.math.abs(horizontal) <= 1.25f -> PuppyGlance.CENTER
+        else -> current
+    }
+
+internal fun shouldReactToPickup(
+    now: Long,
+    lastReactionAt: Long,
+    phoneCovered: Boolean,
+    cooldown: Long = 120_000L,
+): Boolean = !phoneCovered && (lastReactionAt < 0 || now - lastReactionAt >= cooldown)
+
+internal fun restoredPuppyAppearanceAt(
+    now: Long,
+    savedAppearanceAt: Long,
+    maximumDelay: Long,
+    firstGreetingDelay: Long = 3_000L,
+): Long = when {
+    savedAppearanceAt <= 0 -> now + firstGreetingDelay
+    savedAppearanceAt > now + maximumDelay -> now + maximumDelay
+    else -> savedAppearanceAt
+}
+
+private val PuppyMood.priority: Int
+    get() = when (this) {
+        PuppyMood.ANGRY -> 6
+        PuppyMood.CONCERNED -> 5
+        PuppyMood.HAPPY -> 4
+        PuppyMood.DANCING -> 3
+        PuppyMood.PLAYFUL, PuppyMood.CURIOUS, PuppyMood.SLEEPY -> 1
+    }
 
 private fun digitPixels(value: Int, y: Int, patterns: Map<Char, List<String>>): IntArray =
     digitTextPixels(value.toString(), y, patterns)
@@ -383,6 +492,78 @@ private val PUPPY_ANGRY_DIM = artPixels(
     ".llll...llll.",
     "..lll...lll..",
 )
+private val PUPPY_CURIOUS = artPixels(
+    2,
+    "..###........",
+    "..........##.",
+    ".............",
+    ".####...###..",
+    ".#dd#...#d#..",
+    ".####...###..",
+)
+private val PUPPY_CURIOUS_BLINK = artPixels(
+    2,
+    "..###........",
+    "..........##.",
+    ".............",
+    ".............",
+    ".####...###..",
+    ".............",
+)
+private val PUPPY_SLEEPY = artPixels(
+    2,
+    ".........###.",
+    "........#....",
+    ".......###...",
+    ".............",
+    ".####...####.",
+    "..lll...lll..",
+)
+private val PUPPY_SLEEPY_CLOSED = artPixels(
+    2,
+    "...........#.",
+    "..........#..",
+    ".........##..",
+    ".............",
+    "..lll...lll..",
+    ".####...####.",
+)
+private val PUPPY_HAPPY = artPixels(
+    3,
+    ".............",
+    "..#.......#..",
+    ".#.#.....#.#.",
+    "#...#...#...#",
+    ".............",
+    "..d.......d..",
+)
+private val PUPPY_HAPPY_SQUINT = artPixels(
+    3,
+    ".............",
+    ".............",
+    ".###.....###.",
+    "#...#...#...#",
+    ".............",
+    "..d.......d..",
+)
+private val PUPPY_DANCE_LEFT = artPixels(
+    2,
+    ".##.......#..",
+    "..#.......##.",
+    "..#.......#..",
+    "....##.##....",
+    "...#d#.#d#...",
+    "....##.##....",
+)
+private val PUPPY_DANCE_RIGHT = artPixels(
+    2,
+    "..#.......##.",
+    ".##.......#..",
+    "..#.......#..",
+    "....##.##....",
+    "...#d#.#d#...",
+    "....##.##....",
+)
 private val PUPPY_ANIMATIONS = mapOf(
     PuppyMood.PLAYFUL to arrayOf(
         PUPPY_FRAMES[0],
@@ -394,6 +575,40 @@ private val PUPPY_ANIMATIONS = mapOf(
         PUPPY_LOOK_RIGHT,
         PUPPY_FRAMES[3],
         PUPPY_FRAMES[0],
+    ),
+    PuppyMood.CURIOUS to arrayOf(
+        PUPPY_CURIOUS,
+        PUPPY_LOOK_LEFT,
+        PUPPY_CURIOUS,
+        PUPPY_CURIOUS_BLINK,
+        PUPPY_CURIOUS,
+        PUPPY_LOOK_RIGHT,
+        PUPPY_CURIOUS,
+    ),
+    PuppyMood.SLEEPY to arrayOf(
+        PUPPY_SLEEPY,
+        PUPPY_SLEEPY_CLOSED,
+        PUPPY_SLEEPY,
+        PUPPY_SLEEPY_CLOSED,
+        PUPPY_SLEEPY,
+    ),
+    PuppyMood.HAPPY to arrayOf(
+        PUPPY_HAPPY,
+        PUPPY_HAPPY_SQUINT,
+        PUPPY_HAPPY,
+        PUPPY_LOOK_LEFT,
+        PUPPY_HAPPY,
+        PUPPY_HAPPY_SQUINT,
+        PUPPY_HAPPY,
+    ),
+    PuppyMood.DANCING to arrayOf(
+        PUPPY_DANCE_LEFT,
+        PUPPY_DANCE_RIGHT,
+        PUPPY_DANCE_LEFT,
+        PUPPY_DANCE_RIGHT,
+        PUPPY_HAPPY,
+        PUPPY_DANCE_LEFT,
+        PUPPY_DANCE_RIGHT,
     ),
     PuppyMood.CONCERNED to arrayOf(
         PUPPY_CONCERNED,

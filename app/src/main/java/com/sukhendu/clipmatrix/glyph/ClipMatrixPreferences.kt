@@ -28,6 +28,9 @@ internal object ClipMatrixPreferences {
     private const val PUPPY_MAX_INTERVAL = "puppy_max_interval_minutes"
     private const val PUPPY_STAY_DURATION = "puppy_stay_duration_seconds"
     private const val PUPPY_BRIGHTNESS = "puppy_brightness"
+    private const val PUPPY_SMART_REACTIONS = "puppy_smart_reactions"
+    private const val PUPPY_NIGHT_MODE = "puppy_night_mode"
+    private const val PUPPY_NEXT_APPEARANCE_AT = "puppy_next_appearance_at"
     private const val CLOCK_FORMAT = "clock_format"
     private const val PRIORITY = "priority"
 
@@ -145,6 +148,23 @@ internal object ClipMatrixPreferences {
     fun puppyBrightness(context: Context) = prefs(context).getInt(PUPPY_BRIGHTNESS, 180).coerceIn(25, 255)
     fun setPuppyBrightness(context: Context, value: Int) = set(context, PUPPY_BRIGHTNESS, value)
 
+    fun puppySmartReactions(context: Context) =
+        prefs(context).getBoolean(PUPPY_SMART_REACTIONS, true)
+
+    fun setPuppySmartReactions(context: Context, value: Boolean) =
+        set(context, PUPPY_SMART_REACTIONS, value)
+
+    fun puppyNightMode(context: Context) = prefs(context).getBoolean(PUPPY_NIGHT_MODE, true)
+    fun setPuppyNightMode(context: Context, value: Boolean) =
+        set(context, PUPPY_NIGHT_MODE, value)
+
+    fun puppyNextAppearanceAt(context: Context) =
+        prefs(context).getLong(PUPPY_NEXT_APPEARANCE_AT, 0L)
+
+    fun setPuppyNextAppearanceAt(context: Context, value: Long) {
+        prefs(context).edit { putLong(PUPPY_NEXT_APPEARANCE_AT, value) }
+    }
+
     fun clockFormat(context: Context): ClockFormat = runCatching {
         ClockFormat.valueOf(prefs(context).getString(CLOCK_FORMAT, null) ?: ClockFormat.SYSTEM.name)
     }.getOrDefault(ClockFormat.SYSTEM)
@@ -167,6 +187,7 @@ internal object ClipMatrixPreferences {
             when (value) {
                 is Boolean -> putBoolean(key, value)
                 is Int -> putInt(key, value)
+                is Long -> putLong(key, value)
                 is String -> putString(key, value)
                 is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toSet())
             }

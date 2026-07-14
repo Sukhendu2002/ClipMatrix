@@ -47,10 +47,15 @@ ClipMatrix is built exclusively for the **Nothing Phone (4a) Pro** (`A069P`) run
 
 - Random appearances with separate minimum and maximum wait times
 - Adjustable stay duration and brightness
-- Slow, visible blink and wink animations
-- Looks left and right while playful
-- Concerned expression for calls or notification overload
-- Angry expression below 15% battery
+- Seven animated moods: playful, curious, sleepy, happy, dancing, concerned, and angry
+- Smart reactions for calls, notification overload, charging, low battery, and music ending
+- Deferred reactions and appearance deadlines survive higher-priority faces and Toy-service restarts
+- A quick first greeting confirms the puppy is active before normal random scheduling begins
+- Pickup greetings use the phone's low-power significant-motion sensor with a cooldown
+- Playful and curious eyes follow the phone's tilt only while the puppy is visible
+- Pocket/cover awareness pauses the puppy until the proximity sensor is clear
+- Gentle night mode uses ambient light and time for sleepy animation and reduced brightness
+- Adjustable smart reactions, night mode, stay duration, brightness, and appearance window
 
 ### Companion application
 
