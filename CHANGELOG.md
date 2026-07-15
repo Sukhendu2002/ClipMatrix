@@ -4,8 +4,15 @@ All notable ClipMatrix changes are documented here.
 
 ## Unreleased
 
+## [1.4.0] - 2026-07-16
+
 ### Added
 
+- Face-focused settings with live Glyph Matrix previews
+- Bars, wave, and beat music visualizer styles
+- Ring, glow, liquid, battery, and bolt charging styles
+- Configurable low-battery Glyph alerts
+- Number and fill notification styles with `99+` count support
 - Curious, sleepy, happy, and dancing puppy moods
 - Smart puppy reactions for charging, cleared alert overload, and music ending
 - Gentle night mode with sleepy animation and automatic brightness reduction
